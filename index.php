@@ -6,7 +6,7 @@ require_once __DIR__ . '/includes/header.php';
 $db = getDB();
 
 // Fetch active menu items for home page preview
-$stmt = $db->query("SELECT * FROM menu WHERE status = 'active' ORDER BY id ASC LIMIT 4");
+$stmt = $db->query("SELECT * FROM menu_items WHERE status = 'active' ORDER BY id ASC LIMIT 4");
 $featuredItems = $stmt->fetchAll();
 ?>
 

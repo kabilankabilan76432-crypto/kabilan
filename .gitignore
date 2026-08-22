@@ -1,0 +1,6 @@
+# Local database & logs
+*.sqlite
+*.db
+*.log
+uploads/*
+!uploads/.gitkeep
