@@ -4,3 +4,5 @@
 *.log
 uploads/*
 !uploads/.gitkeep
+assets/uploads/menu/*
+!assets/uploads/menu/.gitkeep

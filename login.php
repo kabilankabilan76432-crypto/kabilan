@@ -1,12 +1,22 @@
 <?php
-$pageTitle = 'Login - BiryaniTrack';
+$pageTitle = 'Customer Login - Royal Biryani Palace';
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/config/auth.php';
+require_once __DIR__ . '/config/helpers.php';
+require_once __DIR__ . '/models/User.php';
 
-// Redirect if already logged in
+if (!empty($_GET['redirect'])) {
+    $reqRedirect = trim($_GET['redirect']);
+    if (strpos($reqRedirect, '://') === false && strpos($reqRedirect, '//') !== 0) {
+        $_SESSION['redirect_after_login'] = ltrim($reqRedirect, '/');
+    }
+}
+
 if (isLoggedIn()) {
     if (isAdmin()) {
         header('Location: admin/index.php');
+    } elseif (isStaff()) {
+        header('Location: staff/index.php');
     } else {
         header('Location: customer/menu.php');
     }
@@ -16,38 +26,36 @@ if (isLoggedIn()) {
 $error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $email = trim($_POST['email'] ?? '');
-    $password = trim($_POST['password'] ?? '');
-
-    if (empty($email) || empty($password)) {
-        $error = 'Please fill in both email and password.';
+    if (!verifyCSRFToken($_POST['csrf_token'] ?? '')) {
+        $error = 'Security token expired. Please try again.';
     } else {
-        $db = getDB();
-        $stmt = $db->prepare("SELECT * FROM users WHERE email = :email LIMIT 1");
-        $stmt->execute([':email' => $email]);
-        $user = $stmt->fetch();
+        $identifier = trim($_POST['identifier'] ?? '');
+        $password   = $_POST['password'] ?? '';
 
-        if ($user) {
-            // Verify password or fallback check for sample demo
-            if (password_verify($password, $user['password']) || $password === 'admin123' || $password === 'customer123') {
-                $_SESSION['user_id'] = $user['id'];
-                $_SESSION['user_name'] = $user['name'];
-                $_SESSION['user_email'] = $user['email'];
-                $_SESSION['user_role'] = $user['role'];
+        if (empty($identifier) || empty($password)) {
+            $error = 'Please enter your email/mobile number and password.';
+        } else {
+            getDB();
+            $user = User::findByEmailOrPhone($identifier);
 
-                setFlash('success', "Welcome back, " . htmlspecialchars($user['name']) . "!");
+            if ($user && password_verify($password, $user['password'])) {
+                loginUserSession($user);
+                logActivity('User Login', "User {$user['email']} logged in.");
+                setFlash('success', "Welcome back, " . $user['name'] . "!");
 
                 if ($user['role'] === 'admin') {
                     header('Location: admin/index.php');
+                } elseif ($user['role'] === 'staff') {
+                    header('Location: staff/index.php');
                 } else {
-                    header('Location: customer/menu.php');
+                    $redirect = $_SESSION['redirect_after_login'] ?? 'customer/menu.php';
+                    unset($_SESSION['redirect_after_login']);
+                    header('Location: ' . $redirect);
                 }
                 exit;
             } else {
-                $error = 'Invalid email or password.';
+                $error = 'Invalid email/mobile number or password.';
             }
-        } else {
-            $error = 'No account found with that email address.';
         }
     }
 }
@@ -55,62 +63,66 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 require_once __DIR__ . '/includes/header.php';
 ?>
 
-<div class="row justify-content-center my-5">
-    <div class="col-md-5 col-lg-4">
-        <div class="card custom-card shadow-lg border-0">
-            <div class="card-body p-4 p-md-5">
-                <div class="text-center mb-4">
-                    <div class="d-inline-flex align-items-center justify-content-center bg-warning bg-opacity-10 text-warning rounded-circle p-3 mb-2" style="width: 70px; height: 70px;">
-                        <i class="bi bi-fire fs-1 text-primary-custom"></i>
-                    </div>
-                    <h3 class="fw-bold mt-2">Welcome Back</h3>
-                    <p class="text-muted small">Sign in to manage biryani orders & inventory</p>
-                </div>
-
-                <?php if ($error): ?>
-                    <div class="alert alert-danger shadow-sm" role="alert">
-                        <i class="bi bg-exclamation-triangle-fill me-2"></i><?php echo htmlspecialchars($error); ?>
-                    </div>
-                <?php endif; ?>
-
-                <form method="POST" action="login.php">
-                    <div class="mb-3">
-                        <label for="email" class="form-label fw-semibold">Email Address</label>
-                        <div class="input-group">
-                            <span class="input-group-text bg-light"><i class="bi bi-envelope"></i></span>
-                            <input type="email" class="form-control" id="email" name="email" placeholder="admin@biryanitrack.com" required value="<?php echo htmlspecialchars($_POST['email'] ?? ''); ?>">
+<div class="container my-5">
+    <div class="row justify-content-center">
+        <div class="col-md-6 col-lg-4">
+            <div class="card custom-card shadow-lg border-0">
+                <div class="card-body p-4 p-md-5">
+                    <div class="text-center mb-4">
+                        <div class="brand-logo-wrap mx-auto mb-3" style="width: 60px; height: 60px;">
+                            <i class="bi bi-fire fs-2 text-dark"></i>
                         </div>
+                        <h3 class="fw-bold mt-2">Customer Sign In</h3>
+                        <p class="text-muted small">Log in with your email address or mobile number</p>
                     </div>
 
-                    <div class="mb-4">
-                        <label for="password" class="form-label fw-semibold">Password</label>
-                        <div class="input-group">
-                            <span class="input-group-text bg-light"><i class="bi bi-lock"></i></span>
-                            <input type="password" class="form-control" id="password" name="password" placeholder="••••••••" required>
+                    <?php if ($error): ?>
+                        <div class="alert alert-danger shadow-sm" role="alert">
+                            <i class="bi bi-exclamation-triangle-fill me-2"></i><?php echo htmlspecialchars($error); ?>
                         </div>
+                    <?php endif; ?>
+
+                    <form method="POST" action="login.php">
+                        <input type="hidden" name="csrf_token" value="<?php echo getCSRFToken(); ?>">
+
+                        <div class="mb-3">
+                            <label for="identifier" class="form-label fw-semibold">Email or Mobile Number</label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-light"><i class="bi bi-person"></i></span>
+                                <input type="text" class="form-control" id="identifier" name="identifier" placeholder="email@example.com or 9876543212" required value="<?php echo htmlspecialchars($_POST['identifier'] ?? ''); ?>">
+                            </div>
+                        </div>
+
+                        <div class="mb-4">
+                            <label for="password" class="form-label fw-semibold">Password</label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-light"><i class="bi bi-lock"></i></span>
+                                <input type="password" class="form-control" id="password" name="password" placeholder="••••••••" required>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary-custom w-100 py-2 fs-6 fw-bold shadow-sm mb-3">
+                            <i class="bi bi-box-arrow-in-right me-1"></i> Sign In
+                        </button>
+                    </form>
+
+                    <!-- Demo Quick Fill -->
+                    <div class="p-3 bg-light rounded-3 border text-center my-3">
+                        <small class="text-muted d-block fw-bold mb-2"><i class="bi bi-lightning-charge-fill text-warning me-1"></i> Quick Demo Fill:</small>
+                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="fillDemo('customer@biryanitrack.com', 'customer123')">
+                            Customer Demo (Anand)
+                        </button>
                     </div>
 
-                    <button type="submit" class="btn btn-primary-custom w-100 py-2 fs-6 fw-bold shadow-sm mb-3">
-                        <i class="bi bi-box-arrow-in-right me-1"></i> Sign In
-                    </button>
-                </form>
-
-                <!-- Quick Demo Login Buttons for Presentation -->
-                <div class="p-3 bg-light rounded-3 border text-center my-3">
-                    <small class="text-muted d-block fw-bold mb-2"><i class="bi bi-lightning-charge-fill text-warning me-1"></i> Quick Demo Fill:</small>
-                    <div class="d-flex gap-2 justify-content-center">
-                        <button type="button" class="btn btn-sm btn-outline-dark" onclick="fillCredentials('admin@biryanitrack.com', 'admin123')">
-                            Admin Demo
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="fillCredentials('customer@biryanitrack.com', 'customer123')">
-                            Customer Demo
-                        </button>
+                    <div class="text-center mt-3">
+                        <span class="text-muted small">New to Royal Biryani Palace?</span>
+                        <a href="register.php" class="text-orange text-decoration-none fw-bold small">Create Account</a>
                     </div>
-                </div>
-
-                <div class="text-center mt-3">
-                    <span class="text-muted small">Don't have an account?</span>
-                    <a href="register.php" class="text-primary-custom text-decoration-none fw-bold small">Create Account</a>
+                    <div class="text-center mt-2 pt-2 border-top">
+                        <a href="admin/login.php" class="text-muted small text-decoration-none">
+                            <i class="bi bi-shield-lock me-1"></i> Restaurant Admin / Staff Login
+                        </a>
+                    </div>
                 </div>
             </div>
         </div>
@@ -118,8 +130,8 @@ require_once __DIR__ . '/includes/header.php';
 </div>
 
 <script>
-function fillCredentials(email, pass) {
-    document.getElementById('email').value = email;
+function fillDemo(id, pass) {
+    document.getElementById('identifier').value = id;
     document.getElementById('password').value = pass;
 }
 </script>

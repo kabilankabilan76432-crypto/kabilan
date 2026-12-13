@@ -1,6 +1,6 @@
 <?php
-// BiryaniTrack - Admin Order Management & Invoice Trigger
-$pageTitle = 'Orders Management - BiryaniTrack Admin';
+// Royal Biryani Palace (BiryaniTrack) - Admin Order Management (Accept/Reject, Status & Payment View)
+$pageTitle = 'Orders Management - Royal Biryani Palace Admin';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/auth.php';
 require_once __DIR__ . '/../config/helpers.php';
@@ -8,18 +8,39 @@ require_once __DIR__ . '/../models/Order.php';
 
 requireAdmin();
 
-// Handle Status Change
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'update_order_status') {
-    $orderId   = intval($_POST['order_id'] ?? 0);
-    $newStatus = trim($_POST['new_status'] ?? '');
-    $pStatus   = trim($_POST['payment_status'] ?? '');
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $action = $_POST['action'] ?? '';
 
-    if ($orderId > 0 && !empty($newStatus)) {
-        Order::updateStatus($orderId, $newStatus, $pStatus);
-        setFlash('success', "Order status updated to {$newStatus}.");
-        header('Location: orders.php');
-        exit;
+    if ($action === 'update_order_status') {
+        $orderId   = intval($_POST['order_id'] ?? 0);
+        $newStatus = trim($_POST['new_status'] ?? '');
+        $pStatus   = trim($_POST['payment_status'] ?? '');
+        $staffNote = trim($_POST['staff_note'] ?? '');
+
+        if ($orderId > 0 && !empty($newStatus)) {
+            Order::updateStatus($orderId, $newStatus, $pStatus ?: null, $staffNote);
+            setFlash('success', "Order status updated to {$newStatus} and customer notified.");
+        }
     }
+
+    if ($action === 'accept_order') {
+        $orderId = intval($_POST['order_id'] ?? 0);
+        if ($orderId > 0) {
+            Order::updateStatus($orderId, 'Order Accepted');
+            setFlash('success', "Order accepted! Customer has been notified.");
+        }
+    }
+
+    if ($action === 'reject_order') {
+        $orderId = intval($_POST['order_id'] ?? 0);
+        if ($orderId > 0) {
+            Order::updateStatus($orderId, 'Rejected');
+            setFlash('warning', "Order rejected and customer notified.");
+        }
+    }
+
+    header('Location: orders.php');
+    exit;
 }
 
 $statusFilter = $_GET['status'] ?? 'all';
@@ -41,8 +62,8 @@ require_once __DIR__ . '/../includes/header.php';
         <div class="col-md-9 col-lg-10">
             <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 pb-3 border-bottom">
                 <div>
-                    <h2 class="fw-bold mb-1"><i class="bi bi-cart-check text-warning me-2"></i> All Customer Orders</h2>
-                    <p class="text-muted small mb-0">Track order lifecycle stages, payment status, & print customer invoices</p>
+                    <h2 class="fw-bold mb-1"><i class="bi bi-cart-check text-orange me-2"></i> Customer Orders &amp; Payments</h2>
+                    <p class="text-muted small mb-0">Accept or reject incoming orders, update live delivery status, and verify payment status</p>
                 </div>
             </div>
 
@@ -53,17 +74,14 @@ require_once __DIR__ . '/../includes/header.php';
                         <label class="form-label small fw-semibold">Order Status</label>
                         <select name="status" class="form-select form-select-sm">
                             <option value="all" <?php echo $statusFilter === 'all' ? 'selected' : ''; ?>>All Statuses</option>
-                            <option value="Received" <?php echo $statusFilter === 'Received' ? 'selected' : ''; ?>>Received</option>
-                            <option value="Preparing" <?php echo $statusFilter === 'Preparing' ? 'selected' : ''; ?>>Kitchen Preparing</option>
-                            <option value="Ready" <?php echo $statusFilter === 'Ready' ? 'selected' : ''; ?>>Ready</option>
-                            <option value="Out for Delivery" <?php echo $statusFilter === 'Out for Delivery' ? 'selected' : ''; ?>>Out for Delivery</option>
-                            <option value="Delivered" <?php echo $statusFilter === 'Delivered' ? 'selected' : ''; ?>>Delivered</option>
-                            <option value="Cancelled" <?php echo $statusFilter === 'Cancelled' ? 'selected' : ''; ?>>Cancelled</option>
+                            <?php foreach (['Order Placed', 'Order Accepted', 'Preparing Food', 'Out for Delivery', 'Delivered', 'Rejected', 'Cancelled', 'Awaiting Payment'] as $st): ?>
+                                <option value="<?php echo $st; ?>" <?php echo $statusFilter === $st ? 'selected' : ''; ?>><?php echo $st; ?></option>
+                            <?php endforeach; ?>
                         </select>
                     </div>
                     <div class="col-md-3">
                         <label class="form-label small fw-semibold">Search Keyword</label>
-                        <input type="text" name="search" class="form-control form-control-sm" placeholder="Order No / Name / Phone" value="<?php echo htmlspecialchars($searchQuery); ?>">
+                        <input type="text" name="search" class="form-control form-control-sm" placeholder="Order ID / Name / Phone" value="<?php echo htmlspecialchars($searchQuery); ?>">
                     </div>
                     <div class="col-md-2">
                         <label class="form-label small fw-semibold">From Date</label>
@@ -74,7 +92,7 @@ require_once __DIR__ . '/../includes/header.php';
                         <input type="date" name="date_to" class="form-control form-control-sm" value="<?php echo htmlspecialchars($dateTo ?? ''); ?>">
                     </div>
                     <div class="col-md-2">
-                        <button type="submit" class="btn btn-primary-custom btn-sm w-100"><i class="bi bi-filter me-1"></i> Apply Filter</button>
+                        <button type="submit" class="btn btn-primary-custom btn-sm w-100"><i class="bi bi-filter me-1"></i> Filter</button>
                     </div>
                 </div>
             </form>
@@ -86,48 +104,99 @@ require_once __DIR__ . '/../includes/header.php';
                         <table class="table align-middle mb-0">
                             <thead class="table-dark">
                                 <tr>
-                                    <th class="ps-4">Order No</th>
-                                    <th>Customer Info</th>
-                                    <th>Total Amount</th>
+                                    <th class="ps-4">Order ID &amp; Items</th>
+                                    <th>Customer</th>
+                                    <th>Total</th>
+                                    <th>Payment Status</th>
                                     <th>Order Status</th>
-                                    <th>Payment</th>
-                                    <th>Date</th>
-                                    <th class="pe-4 text-end">Manage Status & Invoice</th>
+                                    <th class="pe-4 text-end">Accept / Reject / Update</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                <?php foreach ($orders as $ord): ?>
+                                <?php foreach ($orders as $ord):
+                                    $normStatus = normalizeOrderStatus($ord['order_status']);
+                                    $items = Order::getOrderItems($ord['id']);
+                                ?>
                                     <tr>
-                                        <td class="ps-4 fw-bold text-primary"><?php echo htmlspecialchars($ord['order_number']); ?></td>
+                                        <td class="ps-4">
+                                            <div class="fw-bold text-orange"><?php echo htmlspecialchars($ord['order_number']); ?></div>
+                                            <small class="text-muted d-block"><?php echo formatDateTime($ord['created_at']); ?></small>
+                                            <small class="text-muted">
+                                                <?php
+                                                $itemLabels = array_map(function ($it) {
+                                                    return intval($it['quantity']) . 'x ' . $it['item_name'];
+                                                }, $items);
+                                                echo htmlspecialchars(implode(', ', $itemLabels));
+                                                ?>
+                                            </small>
+                                        </td>
                                         <td>
                                             <div class="fw-semibold"><?php echo htmlspecialchars($ord['customer_name']); ?></div>
-                                            <small class="text-muted"><?php echo htmlspecialchars($ord['customer_phone']); ?></small>
+                                            <small class="text-muted d-block"><?php echo htmlspecialchars($ord['customer_phone']); ?></small>
+                                            <small class="text-muted"><?php echo htmlspecialchars($ord['delivery_address']); ?></small>
                                         </td>
-                                        <td class="fw-bold text-warning"><?php echo formatCurrency($ord['total_amount']); ?></td>
-                                        <td><?php echo getOrderStatusBadge($ord['order_status']); ?></td>
-                                        <td><?php echo getPaymentStatusBadge($ord['payment_status']); ?></td>
-                                        <td><small><?php echo formatDateTime($ord['created_at']); ?></small></td>
+                                        <td class="fw-bold"><?php echo formatCurrency($ord['total_amount']); ?></td>
+                                        <td>
+                                            <?php echo getPaymentStatusBadge($ord['payment_status']); ?>
+                                            <small class="text-muted d-block"><?php echo htmlspecialchars($ord['payment_method']); ?></small>
+                                            <?php if (!empty($ord['payment_ref'])): ?>
+                                                <small class="text-success d-block">Ref: <code><?php echo htmlspecialchars($ord['payment_ref']); ?></code></small>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td><?php echo getOrderStatusBadge($normStatus); ?></td>
                                         <td class="pe-4 text-end">
-                                            <!-- Quick Status Update Form -->
+                                            <?php if ($normStatus === 'Order Placed'): ?>
+                                                <div class="d-inline-flex gap-1 mb-1">
+                                                    <form method="POST" action="orders.php" class="d-inline">
+                                                        <input type="hidden" name="action" value="accept_order">
+                                                        <input type="hidden" name="order_id" value="<?php echo $ord['id']; ?>">
+                                                        <button type="submit" class="btn btn-sm btn-success fw-bold" title="Accept Order">
+                                                            <i class="bi bi-check-circle me-1"></i> Accept
+                                                        </button>
+                                                    </form>
+                                                    <form method="POST" action="orders.php" class="d-inline" onsubmit="return confirm('Reject this order?');">
+                                                        <input type="hidden" name="action" value="reject_order">
+                                                        <input type="hidden" name="order_id" value="<?php echo $ord['id']; ?>">
+                                                        <button type="submit" class="btn btn-sm btn-danger" title="Reject Order">
+                                                            <i class="bi bi-x-circle me-1"></i> Reject
+                                                        </button>
+                                                    </form>
+                                                </div>
+                                                <br>
+                                            <?php endif; ?>
+
                                             <form method="POST" action="orders.php" class="d-inline-flex gap-1 align-items-center">
                                                 <input type="hidden" name="action" value="update_order_status">
                                                 <input type="hidden" name="order_id" value="<?php echo $ord['id']; ?>">
-                                                
-                                                <select name="new_status" class="form-select form-select-sm" style="width: 140px;">
-                                                    <?php foreach (['Received', 'Preparing', 'Ready', 'Out for Delivery', 'Delivered', 'Cancelled'] as $st): ?>
-                                                        <option value="<?php echo $st; ?>" <?php echo $ord['order_status'] === $st ? 'selected' : ''; ?>><?php echo $st; ?></option>
+
+                                                <input type="text" name="staff_note" class="form-control form-control-sm" style="width: 135px;" placeholder="Update note...">
+
+                                                <select name="new_status" class="form-select form-select-sm" style="width: 150px;">
+                                                    <?php foreach (['Order Placed', 'Order Accepted', 'Preparing Food', 'Out for Delivery', 'Delivered', 'Rejected', 'Cancelled'] as $st): ?>
+                                                        <option value="<?php echo $st; ?>" <?php echo $normStatus === $st ? 'selected' : ''; ?>><?php echo $st; ?></option>
                                                     <?php endforeach; ?>
                                                 </select>
 
                                                 <select name="payment_status" class="form-select form-select-sm" style="width: 100px;">
-                                                    <option value="Pending" <?php echo $ord['payment_status'] === 'Pending' ? 'selected' : ''; ?>>Pending</option>
-                                                    <option value="Paid" <?php echo $ord['payment_status'] === 'Paid' ? 'selected' : ''; ?>>Paid</option>
+                                                    <?php foreach (['Pending', 'Paid', 'Failed', 'Refunded'] as $ps): ?>
+                                                        <option value="<?php echo $ps; ?>" <?php echo $ord['payment_status'] === $ps ? 'selected' : ''; ?>><?php echo $ps; ?></option>
+                                                    <?php endforeach; ?>
                                                 </select>
 
                                                 <button type="submit" class="btn btn-sm btn-outline-primary" title="Save Status"><i class="bi bi-check-lg"></i></button>
                                             </form>
 
-                                            <!-- Invoice Print Link -->
+                                            <?php if ($ord['payment_status'] === 'Paid'):
+                                                $fullOrder = Order::findById($ord['id']);
+                                                $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+                                                $baseUrl = $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . getAppUrl();
+                                                $waShare = 'https://wa.me/' . formatWhatsAppPhone($ord['customer_phone']) . '?text=' . rawurlencode(buildShareReceiptText($fullOrder, $baseUrl));
+                                            ?>
+                                                <a href="<?php echo htmlspecialchars($waShare); ?>" target="_blank" class="btn btn-sm btn-success ms-1" title="Share Paid Receipt to Mobile">
+                                                    <i class="bi bi-whatsapp"></i>
+                                                </a>
+                                            <?php endif; ?>
+
                                             <a href="../reports/invoice.php?order=<?php echo urlencode($ord['order_number']); ?>" class="btn btn-sm btn-outline-secondary ms-1" target="_blank" title="Print Invoice">
                                                 <i class="bi bi-printer"></i>
                                             </a>

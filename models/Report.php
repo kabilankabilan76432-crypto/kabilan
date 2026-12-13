@@ -12,11 +12,11 @@ class Report {
                 DATE(created_at) as sales_date,
                 COUNT(id) as total_orders,
                 SUM(CASE WHEN order_status = 'Delivered' THEN 1 ELSE 0 END) as completed_orders,
-                SUM(CASE WHEN order_status = 'Cancelled' THEN 1 ELSE 0 END) as cancelled_orders,
-                COALESCE(SUM(CASE WHEN order_status != 'Cancelled' THEN total_amount ELSE 0 END), 0) as total_revenue,
-                COALESCE(AVG(CASE WHEN order_status != 'Cancelled' THEN total_amount ELSE NULL END), 0) as avg_order_value
+                SUM(CASE WHEN order_status IN ('Cancelled', 'Rejected') THEN 1 ELSE 0 END) as cancelled_orders,
+                COALESCE(SUM(CASE WHEN order_status NOT IN ('Cancelled', 'Rejected', 'Awaiting Payment') THEN total_amount ELSE 0 END), 0) as total_revenue,
+                COALESCE(AVG(CASE WHEN order_status NOT IN ('Cancelled', 'Rejected', 'Awaiting Payment') THEN total_amount ELSE NULL END), 0) as avg_order_value
             FROM orders
-            WHERE 1=1
+            WHERE order_status != 'Awaiting Payment'
         ";
         $params = [];
 
@@ -43,7 +43,7 @@ class Report {
             FROM order_items oi
             JOIN orders o ON oi.order_id = o.id
             LEFT JOIN menu_items m ON oi.menu_item_id = m.id
-            WHERE o.order_status != 'Cancelled'
+            WHERE o.order_status NOT IN ('Cancelled', 'Rejected', 'Awaiting Payment')
             GROUP BY oi.menu_item_id, oi.item_name, m.category
             ORDER BY total_qty_sold DESC
             LIMIT " . intval($limit)
@@ -83,7 +83,7 @@ class Report {
             $stmt = $db->prepare("
                 SELECT COALESCE(SUM(total_amount), 0) as revenue, COUNT(id) as order_count 
                 FROM orders 
-                WHERE DATE(created_at) = :d AND order_status != 'Cancelled'
+                WHERE DATE(created_at) = :d AND order_status NOT IN ('Cancelled', 'Rejected', 'Awaiting Payment')
             ");
             $stmt->execute([':d' => $d]);
             $row = $stmt->fetch();
@@ -101,10 +101,12 @@ class Report {
 
     public static function getPeakOrderingHours() {
         $db = getDB();
+        $hourExpr = (getDbDriver() === 'sqlite') ? "CAST(strftime('%H', created_at) AS INTEGER)" : "HOUR(created_at)";
         $stmt = $db->query("
-            SELECT HOUR(created_at) as hour_of_day, COUNT(id) as total_orders
+            SELECT {$hourExpr} as hour_of_day, COUNT(id) as total_orders
             FROM orders
-            GROUP BY HOUR(created_at)
+            WHERE order_status != 'Awaiting Payment'
+            GROUP BY {$hourExpr}
             ORDER BY hour_of_day ASC
         ");
         return $stmt->fetchAll();

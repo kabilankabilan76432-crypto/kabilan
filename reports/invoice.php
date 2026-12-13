@@ -93,9 +93,19 @@ if (!$order) {
                     <span>Subtotal:</span>
                     <span><?php echo formatCurrency($order['subtotal']); ?></span>
                 </div>
+                <?php if (floatval($order['discount_amount'] ?? 0) > 0): ?>
+                    <div class="d-flex justify-content-between mb-2 text-success">
+                        <span>Discount (<?php echo htmlspecialchars($order['coupon_code'] ?? ''); ?>):</span>
+                        <span>-<?php echo formatCurrency($order['discount_amount']); ?></span>
+                    </div>
+                <?php endif; ?>
                 <div class="d-flex justify-content-between mb-2">
                     <span>GST (5%):</span>
                     <span><?php echo formatCurrency($order['tax_amount']); ?></span>
+                </div>
+                <div class="d-flex justify-content-between mb-2">
+                    <span>Delivery Charge:</span>
+                    <span><?php echo floatval($order['delivery_charge'] ?? 0) == 0 ? 'FREE' : formatCurrency($order['delivery_charge']); ?></span>
                 </div>
                 <hr>
                 <div class="d-flex justify-content-between fs-5 fw-bold text-dark">
@@ -107,10 +117,25 @@ if (!$order) {
     </div>
 
     <!-- Footer Note & Action Buttons -->
+    <?php
+    $isPaid = (($order['payment_status'] ?? '') === 'Paid');
+    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+    $baseUrl = $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . getAppUrl();
+    $receiptText = buildShareReceiptText($order, $baseUrl);
+    $waPhone = formatWhatsAppPhone($order['customer_phone']);
+    ?>
     <div class="text-center pt-3 border-top">
-        <p class="text-muted small mb-3">Thank you for dining with BiryaniTrack! We hope you loved our authentic Dum Biryani.</p>
-        <div class="no-print d-flex justify-content-center gap-2">
+        <p class="text-muted small mb-3">Thank you for dining with <?php echo RESTAURANT_NAME; ?>! We hope you loved our authentic Dum Biryani.</p>
+        <div class="no-print d-flex flex-wrap justify-content-center gap-2">
             <button class="btn btn-primary-custom px-4" onclick="window.print()"><i class="bi bi-printer me-1"></i> Print Invoice / Save PDF</button>
+            <?php if ($isPaid): ?>
+                <a href="<?php echo htmlspecialchars('https://wa.me/' . $waPhone . '?text=' . rawurlencode($receiptText)); ?>" target="_blank" class="btn btn-success px-4">
+                    <i class="bi bi-whatsapp me-1"></i> Share Receipt to <?php echo htmlspecialchars($order['customer_phone']); ?>
+                </a>
+                <a href="<?php echo htmlspecialchars('sms:' . $order['customer_phone'] . '?body=' . rawurlencode($receiptText)); ?>" class="btn btn-outline-dark px-3">
+                    <i class="bi bi-chat-dots me-1"></i> SMS Receipt
+                </a>
+            <?php endif; ?>
             <button class="btn btn-outline-secondary px-4" onclick="window.close()">Close Window</button>
         </div>
     </div>

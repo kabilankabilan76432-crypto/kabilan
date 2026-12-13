@@ -1,6 +1,6 @@
 <?php
-// BiryaniTrack - Kitchen Staff Order Queue List
-$pageTitle = 'Order Queue - BiryaniTrack Staff';
+// Royal Biryani Palace (BiryaniTrack) - Kitchen Staff Order Queue & Live Status Updater
+$pageTitle = 'Order Queue - Royal Biryani Palace Staff';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/auth.php';
 require_once __DIR__ . '/../config/helpers.php';
@@ -8,7 +8,24 @@ require_once __DIR__ . '/../models/Order.php';
 
 requireStaff();
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'update_order_status') {
+    $orderId   = intval($_POST['order_id'] ?? 0);
+    $newStatus = trim($_POST['new_status'] ?? '');
+    $pStatus   = trim($_POST['payment_status'] ?? '');
+    $staffNote = trim($_POST['staff_note'] ?? '');
+
+    if ($orderId > 0 && !empty($newStatus)) {
+        Order::updateStatus($orderId, $newStatus, $pStatus ?: null, $staffNote);
+        setFlash('success', "Order updated to {$newStatus}. Customer tracking & mobile receipt updated if Paid.");
+        header('Location: orders.php');
+        exit;
+    }
+}
+
 $orders = Order::getAllOrders('all');
+
+$scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+$baseUrl = $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . getAppUrl();
 
 require_once __DIR__ . '/../includes/header.php';
 ?>
@@ -18,15 +35,15 @@ require_once __DIR__ . '/../includes/header.php';
         <div class="col-md-3 col-lg-2 mb-4">
             <?php require_once __DIR__ . '/../includes/sidebar.php'; ?>
         </div>
-        
+
         <div class="col-md-9 col-lg-10">
-            <div class="d-flex justify-content-between align-items-center mb-4">
+            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 pb-3 border-bottom">
                 <div>
-                    <h3 class="fw-bold mb-1"><i class="bi bi-list-check text-warning me-2"></i> All Orders Queue</h3>
-                    <p class="text-muted small mb-0">Kitchen staff order processing history</p>
+                    <h3 class="fw-bold mb-1"><i class="bi bi-list-check text-orange me-2"></i> Staff Order Queue &amp; Live Tracking Updates</h3>
+                    <p class="text-muted small mb-0">Update any order stage, add live notes for customers, mark payments Paid, and share receipts</p>
                 </div>
-                <div>
-                    <input type="text" id="tableSearchInput" class="form-control" placeholder="Search orders...">
+                <div class="mt-2 mt-md-0">
+                    <input type="text" id="tableSearchInput" class="form-control form-control-sm" placeholder="Search order, customer, phone...">
                 </div>
             </div>
 
@@ -36,30 +53,68 @@ require_once __DIR__ . '/../includes/header.php';
                         <table class="table align-middle mb-0 searchable-table">
                             <thead class="table-dark">
                                 <tr>
-                                    <th class="ps-4">Order No</th>
+                                    <th class="ps-4">Order ID</th>
                                     <th>Customer</th>
-                                    <th>Total Amount</th>
-                                    <th>Order Status</th>
-                                    <th>Payment Status</th>
-                                    <th>Date</th>
-                                    <th class="pe-4 text-end">Action</th>
+                                    <th>Amount</th>
+                                    <th>Status</th>
+                                    <th>Payment</th>
+                                    <th class="pe-4 text-end">Staff Live Update &amp; Share Receipt</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                <?php foreach ($orders as $ord): ?>
+                                <?php foreach ($orders as $ord):
+                                    $normStatus = normalizeOrderStatus($ord['order_status']);
+                                    $isPaid = ($ord['payment_status'] === 'Paid');
+                                    $fullOrd = $isPaid ? Order::findById($ord['id']) : null;
+                                    $waUrl = '';
+                                    if ($fullOrd) {
+                                        $rcpt = buildShareReceiptText($fullOrd, $baseUrl);
+                                        $waUrl = 'https://wa.me/' . formatWhatsAppPhone($ord['customer_phone']) . '?text=' . rawurlencode($rcpt);
+                                    }
+                                ?>
                                     <tr>
-                                        <td class="ps-4 fw-bold text-primary"><?php echo htmlspecialchars($ord['order_number']); ?></td>
+                                        <td class="ps-4">
+                                            <div class="fw-bold text-orange"><?php echo htmlspecialchars($ord['order_number']); ?></div>
+                                            <small class="text-muted"><?php echo formatDateTime($ord['created_at']); ?></small>
+                                        </td>
                                         <td>
                                             <div class="fw-semibold"><?php echo htmlspecialchars($ord['customer_name']); ?></div>
                                             <small class="text-muted"><?php echo htmlspecialchars($ord['customer_phone']); ?></small>
                                         </td>
-                                        <td class="fw-bold text-warning"><?php echo formatCurrency($ord['total_amount']); ?></td>
-                                        <td><?php echo getOrderStatusBadge($ord['order_status']); ?></td>
+                                        <td class="fw-bold"><?php echo formatCurrency($ord['total_amount']); ?></td>
+                                        <td><?php echo getOrderStatusBadge($normStatus); ?></td>
                                         <td><?php echo getPaymentStatusBadge($ord['payment_status']); ?></td>
-                                        <td><small><?php echo formatDateTime($ord['created_at']); ?></small></td>
                                         <td class="pe-4 text-end">
-                                            <a href="../customer/track.php?order=<?php echo urlencode($ord['order_number']); ?>" class="btn btn-sm btn-outline-secondary" target="_blank">
-                                                <i class="bi bi-eye"></i> Details
+                                            <form method="POST" action="orders.php" class="d-inline-flex flex-wrap gap-1 align-items-center justify-content-end">
+                                                <input type="hidden" name="action" value="update_order_status">
+                                                <input type="hidden" name="order_id" value="<?php echo $ord['id']; ?>">
+
+                                                <input type="text" name="staff_note" class="form-control form-control-sm" style="width: 155px;" placeholder="Live update note...">
+
+                                                <select name="new_status" class="form-select form-select-sm" style="width: 145px;">
+                                                    <?php foreach (['Order Placed', 'Order Accepted', 'Preparing Food', 'Out for Delivery', 'Delivered', 'Rejected', 'Cancelled'] as $st): ?>
+                                                        <option value="<?php echo $st; ?>" <?php echo $normStatus === $st ? 'selected' : ''; ?>><?php echo $st; ?></option>
+                                                    <?php endforeach; ?>
+                                                </select>
+
+                                                <select name="payment_status" class="form-select form-select-sm" style="width: 100px;">
+                                                    <?php foreach (['Pending', 'Paid', 'Failed', 'Refunded'] as $ps): ?>
+                                                        <option value="<?php echo $ps; ?>" <?php echo $ord['payment_status'] === $ps ? 'selected' : ''; ?>><?php echo $ps; ?></option>
+                                                    <?php endforeach; ?>
+                                                </select>
+
+                                                <button type="submit" class="btn btn-sm btn-primary-custom" title="Save & Notify Customer">
+                                                    <i class="bi bi-check-lg"></i> Update
+                                                </button>
+                                            </form>
+
+                                            <?php if ($isPaid && $waUrl): ?>
+                                                <a href="<?php echo htmlspecialchars($waUrl); ?>" target="_blank" class="btn btn-sm btn-success ms-1" title="Share Paid Receipt to Mobile">
+                                                    <i class="bi bi-whatsapp"></i>
+                                                </a>
+                                            <?php endif; ?>
+                                            <a href="../customer/track.php?order=<?php echo urlencode($ord['order_number']); ?>" class="btn btn-sm btn-outline-secondary ms-1" target="_blank" title="Customer Tracking View">
+                                                <i class="bi bi-geo-alt"></i>
                                             </a>
                                         </td>
                                     </tr>

@@ -1,5 +1,5 @@
 <?php
-// BiryaniTrack - Authentication & Session Management Module
+// Royal Biryani Palace (BiryaniTrack) - Authentication & Session Management Module
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -13,6 +13,20 @@ function isLoggedIn() {
 }
 
 /**
+ * Establish authenticated user session securely
+ */
+function loginUserSession($user) {
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_regenerate_id(true);
+    }
+    $_SESSION['user_id']    = $user['id'];
+    $_SESSION['user_name']  = $user['name'];
+    $_SESSION['user_email'] = $user['email'];
+    $_SESSION['user_phone'] = $user['phone'] ?? '';
+    $_SESSION['user_role']  = $user['role'] ?? 'customer';
+}
+
+/**
  * Get current logged in user array
  */
 function currentUser() {
@@ -23,6 +37,7 @@ function currentUser() {
         'id'    => $_SESSION['user_id'] ?? null,
         'name'  => $_SESSION['user_name'] ?? 'User',
         'email' => $_SESSION['user_email'] ?? '',
+        'phone' => $_SESSION['user_phone'] ?? '',
         'role'  => $_SESSION['user_role'] ?? 'customer'
     ];
 }
@@ -38,7 +53,7 @@ function isAdmin() {
  * Check if logged in user is Kitchen Staff or Admin
  */
 function isStaff() {
-    return isLoggedIn() && (in_array($_SESSION['user_role'] ?? '', ['staff', 'admin']));
+    return isLoggedIn() && in_array($_SESSION['user_role'] ?? '', ['staff', 'admin'], true);
 }
 
 /**
@@ -53,10 +68,28 @@ function requireLogin() {
 }
 
 /**
- * Require Admin role protection
+ * Require customer/user login specifically before ordering food (cart, checkout, payment)
+ */
+function requireCustomerLogin($redirectAfter = 'customer/menu.php') {
+    if (!isLoggedIn()) {
+        if (!empty($redirectAfter) && strpos($redirectAfter, '://') === false && strpos($redirectAfter, '//') !== 0) {
+            $_SESSION['redirect_after_login'] = ltrim($redirectAfter, '/');
+        }
+        setFlash('warning', 'Please log in to your customer account to order food.');
+        header('Location: ' . getAppUrl() . '/login.php');
+        exit;
+    }
+}
+
+/**
+ * Require Admin role protection (redirects to separate Admin Login)
  */
 function requireAdmin() {
-    requireLogin();
+    if (!isLoggedIn()) {
+        setFlash('warning', 'Please sign in via the Admin Portal to continue.');
+        header('Location: ' . getAppUrl() . '/admin/login.php');
+        exit;
+    }
     if (!isAdmin()) {
         setFlash('danger', 'Unauthorized access! Administrator rights required.');
         header('Location: ' . getAppUrl() . '/index.php');
@@ -68,7 +101,11 @@ function requireAdmin() {
  * Require Staff or Admin role protection
  */
 function requireStaff() {
-    requireLogin();
+    if (!isLoggedIn()) {
+        setFlash('warning', 'Please sign in as Staff or Admin.');
+        header('Location: ' . getAppUrl() . '/admin/login.php');
+        exit;
+    }
     if (!isStaff()) {
         setFlash('danger', 'Unauthorized access! Staff privilege required.');
         header('Location: ' . getAppUrl() . '/index.php');
@@ -81,7 +118,7 @@ function requireStaff() {
  */
 function setFlash($type, $message) {
     $_SESSION['flash'] = [
-        'type'    => $type, // success, danger, warning, info
+        'type'    => $type,
         'message' => $message
     ];
 }
@@ -115,11 +152,11 @@ function verifyCSRFToken($token) {
     if (empty($_SESSION['csrf_token']) || empty($token)) {
         return false;
     }
-    return hash_equals($_SESSION['csrf_token'], $token);
+    return hash_equals($_SESSION['csrf_token'], (string)$token);
 }
 
 /**
- * Log user out
+ * Log user out securely
  */
 function logoutUser() {
     $_SESSION = [];

@@ -1,6 +1,6 @@
 <?php
-// BiryaniTrack - Kitchen Display System (KDS) & Staff Order Queue
-$pageTitle = 'Kitchen Display System - BiryaniTrack';
+// Royal Biryani Palace (BiryaniTrack) - Kitchen Display System (KDS) & Live Staff Updater
+$pageTitle = 'Kitchen Display System - Royal Biryani Palace';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/auth.php';
 require_once __DIR__ . '/../config/helpers.php';
@@ -8,22 +8,26 @@ require_once __DIR__ . '/../models/Order.php';
 
 requireStaff();
 
-// Handle Status Change Action
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'update_status') {
     $orderId   = intval($_POST['order_id'] ?? 0);
     $newStatus = trim($_POST['new_status'] ?? '');
+    $pStatus   = trim($_POST['payment_status'] ?? '');
+    $staffNote = trim($_POST['staff_note'] ?? '');
+
     if ($orderId > 0 && !empty($newStatus)) {
-        $pStatus = ($newStatus === 'Delivered') ? 'Paid' : null;
-        Order::updateStatus($orderId, $newStatus, $pStatus);
-        setFlash('success', "Order status updated to {$newStatus}. Inventory auto-deducted if applicable.");
+        if ($newStatus === 'Delivered' && empty($pStatus)) {
+            $pStatus = 'Paid';
+        }
+        Order::updateStatus($orderId, $newStatus, $pStatus ?: null, $staffNote);
+        setFlash('success', "Order status updated to {$newStatus} and customer tracking updated!");
         header('Location: index.php');
         exit;
     }
 }
 
-$pendingOrders = Order::getAllOrders('Received');
-$preparingOrders = Order::getAllOrders('Preparing');
-$readyOrders = Order::getAllOrders('Ready');
+$placedOrders    = array_merge(Order::getAllOrders('Order Placed'), Order::getAllOrders('Order Accepted'));
+$preparingOrders = Order::getAllOrders('Preparing Food');
+$deliveryOrders  = Order::getAllOrders('Out for Delivery');
 
 require_once __DIR__ . '/../includes/header.php';
 ?>
@@ -31,44 +35,45 @@ require_once __DIR__ . '/../includes/header.php';
 <div class="container-fluid py-4 px-4">
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 pb-3 border-bottom">
         <div>
-            <h2 class="fw-bold mb-1"><i class="bi bi-display text-warning me-2"></i> Kitchen Display System (KDS)</h2>
-            <p class="text-muted small mb-0">Live order queue for kitchen chefs & packaging staff</p>
+            <h2 class="fw-bold mb-1"><i class="bi bi-display text-orange me-2"></i> Kitchen Display System (KDS)</h2>
+            <p class="text-muted small mb-0">Live order queue — updates appear immediately on the customer's tracking screen</p>
         </div>
         <div class="mt-3 mt-md-0 d-flex gap-2">
-            <button class="btn btn-outline-secondary" onclick="window.location.reload()"><i class="bi bi-arrow-clockwise me-1"></i> Refresh Queue</button>
-            <a href="inventory.php" class="btn btn-warning text-dark fw-bold"><i class="bi bi-boxes me-1"></i> View Kitchen Stock</a>
+            <a href="orders.php" class="btn btn-outline-custom btn-sm"><i class="bi bi-list-check me-1"></i> Full Order Queue</a>
+            <button class="btn btn-outline-secondary btn-sm" onclick="window.location.reload()"><i class="bi bi-arrow-clockwise me-1"></i> Refresh</button>
+            <a href="inventory.php" class="btn btn-gold btn-sm fw-bold"><i class="bi bi-boxes me-1"></i> Kitchen Stock</a>
         </div>
     </div>
 
-    <!-- KDS Kanban Columns -->
     <div class="row g-4">
-        <!-- 1. Received / Pending Column -->
+        <!-- 1. Placed / Accepted -->
         <div class="col-lg-4">
             <div class="card custom-card bg-light border-warning h-100">
                 <div class="card-header bg-warning text-dark fw-bold fs-5 d-flex justify-content-between align-items-center">
-                    <span><i class="bi bi-inbox-fill me-2"></i> 1. New Orders Received</span>
-                    <span class="badge bg-dark text-warning rounded-pill"><?php echo count($pendingOrders); ?></span>
+                    <span><i class="bi bi-inbox-fill me-2"></i> 1. Placed / Accepted</span>
+                    <span class="badge bg-dark text-warning rounded-pill"><?php echo count($placedOrders); ?></span>
                 </div>
                 <div class="card-body p-3 overflow-auto" style="max-height: 75vh;">
-                    <?php if (!empty($pendingOrders)): ?>
-                        <?php foreach ($pendingOrders as $ord): 
+                    <?php if (!empty($placedOrders)): ?>
+                        <?php foreach ($placedOrders as $ord):
                             $items = Order::getOrderItems($ord['id']);
+                            $normStatus = normalizeOrderStatus($ord['order_status']);
                         ?>
                             <div class="card mb-3 shadow-sm border-start border-4 border-warning">
                                 <div class="card-body p-3">
                                     <div class="d-flex justify-content-between align-items-center mb-2">
-                                        <h6 class="fw-bold mb-0 text-primary"><?php echo htmlspecialchars($ord['order_number']); ?></h6>
-                                        <small class="text-muted"><?php echo date('h:i A', strtotime($ord['created_at'])); ?></small>
+                                        <h6 class="fw-bold mb-0 text-orange"><?php echo htmlspecialchars($ord['order_number']); ?></h6>
+                                        <?php echo getOrderStatusBadge($normStatus); ?>
                                     </div>
-                                    <p class="mb-2 small text-muted"><i class="bi bi-person me-1"></i> <?php echo htmlspecialchars($ord['customer_name']); ?> (<?php echo htmlspecialchars($ord['customer_phone']); ?>)</p>
-                                    
+                                    <p class="mb-2 small text-muted">
+                                        <i class="bi bi-person me-1"></i> <?php echo htmlspecialchars($ord['customer_name']); ?> (<?php echo htmlspecialchars($ord['customer_phone']); ?>)
+                                        &bull; <?php echo getPaymentStatusBadge($ord['payment_status']); ?>
+                                    </p>
+
                                     <div class="bg-white p-2 rounded border mb-3">
-                                        <strong class="small d-block mb-1 text-dark">Items to Prepare:</strong>
                                         <ul class="list-unstyled mb-0 small">
                                             <?php foreach ($items as $it): ?>
-                                                <li class="d-flex justify-content-between">
-                                                    <span class="fw-bold text-dark"><?php echo intval($it['quantity']); ?>x <?php echo htmlspecialchars($it['item_name']); ?></span>
-                                                </li>
+                                                <li class="fw-bold text-dark"><?php echo intval($it['quantity']); ?>x <?php echo htmlspecialchars($it['item_name']); ?></li>
                                             <?php endforeach; ?>
                                         </ul>
                                     </div>
@@ -80,40 +85,47 @@ require_once __DIR__ . '/../includes/header.php';
                                     <form method="POST" action="index.php">
                                         <input type="hidden" name="action" value="update_status">
                                         <input type="hidden" name="order_id" value="<?php echo $ord['id']; ?>">
-                                        <input type="hidden" name="new_status" value="Preparing">
-                                        <button type="submit" class="btn btn-warning w-100 fw-bold shadow-sm">
-                                            <i class="bi bi-fire me-1"></i> Start Cooking (Deduct Stock)
-                                        </button>
+                                        <input type="text" name="staff_note" class="form-control form-control-sm mb-2 staff-note-input" placeholder="Optional live update note for customer...">
+                                        <?php if ($normStatus === 'Order Placed'): ?>
+                                            <input type="hidden" name="new_status" value="Order Accepted">
+                                            <button type="submit" class="btn btn-success w-100 fw-bold shadow-sm">
+                                                <i class="bi bi-hand-thumbs-up-fill me-1"></i> Accept Order
+                                            </button>
+                                        <?php else: ?>
+                                            <input type="hidden" name="new_status" value="Preparing Food">
+                                            <button type="submit" class="btn btn-warning w-100 fw-bold shadow-sm">
+                                                <i class="bi bi-fire me-1"></i> Start Preparing Food
+                                            </button>
+                                        <?php endif; ?>
                                     </form>
                                 </div>
                             </div>
                         <?php endforeach; ?>
                     <?php else: ?>
-                        <p class="text-center text-muted py-4 small">No new pending orders in queue.</p>
+                        <p class="text-center text-muted py-4 small">No new orders waiting in queue.</p>
                     <?php endif; ?>
                 </div>
             </div>
         </div>
 
-        <!-- 2. Kitchen Preparing Column -->
+        <!-- 2. Preparing Food -->
         <div class="col-lg-4">
             <div class="card custom-card bg-light border-primary h-100">
                 <div class="card-header bg-primary text-white fw-bold fs-5 d-flex justify-content-between align-items-center">
-                    <span><i class="bi bi-fire me-2"></i> 2. Kitchen Cooking</span>
+                    <span><i class="bi bi-fire me-2"></i> 2. Preparing Food</span>
                     <span class="badge bg-light text-primary rounded-pill"><?php echo count($preparingOrders); ?></span>
                 </div>
                 <div class="card-body p-3 overflow-auto" style="max-height: 75vh;">
                     <?php if (!empty($preparingOrders)): ?>
-                        <?php foreach ($preparingOrders as $ord): 
+                        <?php foreach ($preparingOrders as $ord):
                             $items = Order::getOrderItems($ord['id']);
                         ?>
                             <div class="card mb-3 shadow-sm border-start border-4 border-primary">
                                 <div class="card-body p-3">
                                     <div class="d-flex justify-content-between align-items-center mb-2">
                                         <h6 class="fw-bold mb-0 text-primary"><?php echo htmlspecialchars($ord['order_number']); ?></h6>
-                                        <span class="badge bg-primary">Cooking in Progress</span>
+                                        <span class="badge bg-primary">Cooking</span>
                                     </div>
-                                    
                                     <div class="bg-white p-2 rounded border mb-3">
                                         <ul class="list-unstyled mb-0 small">
                                             <?php foreach ($items as $it): ?>
@@ -125,59 +137,70 @@ require_once __DIR__ . '/../includes/header.php';
                                     <form method="POST" action="index.php">
                                         <input type="hidden" name="action" value="update_status">
                                         <input type="hidden" name="order_id" value="<?php echo $ord['id']; ?>">
-                                        <input type="hidden" name="new_status" value="Ready">
+                                        <input type="hidden" name="new_status" value="Out for Delivery">
+                                        <input type="text" name="staff_note" class="form-control form-control-sm mb-2 staff-note-input" placeholder="e.g. Packed hot, rider leaving now...">
                                         <button type="submit" class="btn btn-primary w-100 fw-bold shadow-sm">
-                                            <i class="bi bi-bag-check me-1"></i> Mark Order Ready
+                                            <i class="bi bi-truck me-1"></i> Dispatch Out for Delivery
                                         </button>
                                     </form>
                                 </div>
                             </div>
                         <?php endforeach; ?>
                     <?php else: ?>
-                        <p class="text-center text-muted py-4 small">No orders currently cooking.</p>
+                        <p class="text-center text-muted py-4 small">No orders currently preparing.</p>
                     <?php endif; ?>
                 </div>
             </div>
         </div>
 
-        <!-- 3. Ready for Delivery Column -->
+        <!-- 3. Out for Delivery -->
         <div class="col-lg-4">
             <div class="card custom-card bg-light border-success h-100">
                 <div class="card-header bg-success text-white fw-bold fs-5 d-flex justify-content-between align-items-center">
-                    <span><i class="bi bi-bag-check-fill me-2"></i> 3. Order Ready & Packed</span>
-                    <span class="badge bg-light text-success rounded-pill"><?php echo count($readyOrders); ?></span>
+                    <span><i class="bi bi-truck me-2"></i> 3. Out for Delivery</span>
+                    <span class="badge bg-light text-success rounded-pill"><?php echo count($deliveryOrders); ?></span>
                 </div>
                 <div class="card-body p-3 overflow-auto" style="max-height: 75vh;">
-                    <?php if (!empty($readyOrders)): ?>
-                        <?php foreach ($readyOrders as $ord): 
-                            $items = Order::getOrderItems($ord['id']);
-                        ?>
+                    <?php if (!empty($deliveryOrders)): ?>
+                        <?php foreach ($deliveryOrders as $ord): ?>
                             <div class="card mb-3 shadow-sm border-start border-4 border-success">
                                 <div class="card-body p-3">
                                     <div class="d-flex justify-content-between align-items-center mb-2">
                                         <h6 class="fw-bold mb-0 text-success"><?php echo htmlspecialchars($ord['order_number']); ?></h6>
-                                        <span class="badge bg-success">Ready</span>
+                                        <?php echo getPaymentStatusBadge($ord['payment_status']); ?>
                                     </div>
                                     <p class="mb-2 small text-muted"><i class="bi bi-geo-alt me-1"></i> <?php echo htmlspecialchars($ord['delivery_address']); ?></p>
+                                    <p class="mb-3 small fw-semibold"><?php echo htmlspecialchars($ord['customer_name']); ?> &bull; <?php echo htmlspecialchars($ord['customer_phone']); ?></p>
 
                                     <form method="POST" action="index.php">
                                         <input type="hidden" name="action" value="update_status">
                                         <input type="hidden" name="order_id" value="<?php echo $ord['id']; ?>">
-                                        <input type="hidden" name="new_status" value="Out for Delivery">
+                                        <input type="hidden" name="new_status" value="Delivered">
+                                        <input type="hidden" name="payment_status" value="Paid">
+                                        <input type="text" name="staff_note" class="form-control form-control-sm mb-2 staff-note-input" placeholder="e.g. Handed over at doorstep">
                                         <button type="submit" class="btn btn-success w-100 fw-bold shadow-sm">
-                                            <i class="bi bi-truck me-1"></i> Handover to Driver
+                                            <i class="bi bi-check-circle-fill me-1"></i> Mark Delivered &amp; Paid (Send Receipt)
                                         </button>
                                     </form>
                                 </div>
                             </div>
                         <?php endforeach; ?>
                     <?php else: ?>
-                        <p class="text-center text-muted py-4 small">No orders packed waiting dispatch.</p>
+                        <p class="text-center text-muted py-4 small">No orders out for delivery.</p>
                     <?php endif; ?>
                 </div>
             </div>
         </div>
     </div>
 </div>
+
+<script>
+// Auto-refresh KDS every 15 seconds unless staff is typing a note
+setInterval(() => {
+    const activeEl = document.activeElement;
+    if (activeEl && activeEl.classList.contains('staff-note-input')) return;
+    window.location.reload();
+}, 15000);
+</script>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

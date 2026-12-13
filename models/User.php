@@ -1,7 +1,8 @@
 <?php
-// BiryaniTrack - User Data Model
+// Royal Biryani Palace (BiryaniTrack) - User Data Model
 
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/Customer.php';
 
 class User {
 
@@ -16,6 +17,14 @@ class User {
         $db = getDB();
         $stmt = $db->prepare("SELECT * FROM users WHERE email = :email LIMIT 1");
         $stmt->execute([':email' => $email]);
+        return $stmt->fetch();
+    }
+
+    public static function findByEmailOrPhone($identifier) {
+        $db = getDB();
+        $idClean = trim($identifier);
+        $stmt = $db->prepare("SELECT * FROM users WHERE email = :email OR phone = :phone LIMIT 1");
+        $stmt->execute([':email' => $idClean, ':phone' => $idClean]);
         return $stmt->fetch();
     }
 
@@ -54,6 +63,27 @@ class User {
             return $userId;
         }
         return false;
+    }
+
+    public static function updateProfile($id, $name, $email, $phone, $address) {
+        $db = getDB();
+        $stmt = $db->prepare("
+            UPDATE users 
+            SET name = :name, email = :email, phone = :phone, address = :address 
+            WHERE id = :id
+        ");
+        $updated = $stmt->execute([
+            ':id'      => $id,
+            ':name'    => $name,
+            ':email'   => $email,
+            ':phone'   => $phone,
+            ':address' => $address
+        ]);
+
+        if ($updated) {
+            Customer::createOrUpdate($id, $phone, $address);
+        }
+        return $updated;
     }
 
     public static function update($id, $name, $email, $role, $phone = '', $address = '') {
