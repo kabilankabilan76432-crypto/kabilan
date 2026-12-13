@@ -1,9 +1,96 @@
 <?php
-// Royal Biryani Palace (BiryaniTrack) - Authentication & Session Management Module
+// Royal Biryani Palace (BiryaniTrack) - Authentication & DB-Backed Session Management
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
+require_once __DIR__ . '/database.php';
+
+class DbSessionHandler implements SessionHandlerInterface {
+    private $ttl = 604800; // 7 days
+
+    public function open(string $path, string $name): bool {
+        return true;
+    }
+
+    public function close(): bool {
+        return true;
+    }
+
+    public function read(string $id): string|false {
+        try {
+            $db = getDB();
+            $stmt = $db->prepare("SELECT data FROM app_sessions WHERE id = :id AND expires_at >= :now LIMIT 1");
+            $stmt->execute([':id' => $id, ':now' => time()]);
+            $row = $stmt->fetch();
+            return $row ? (string)$row['data'] : '';
+        } catch (Exception $e) {
+            return '';
+        }
+    }
+
+    public function write(string $id, string $data): bool {
+        try {
+            $db = getDB();
+            $exp = time() + $this->ttl;
+            if (getDbDriver() === 'mysql') {
+                $stmt = $db->prepare("
+                    INSERT INTO app_sessions (id, data, expires_at)
+                    VALUES (:id, :data, :exp)
+                    ON DUPLICATE KEY UPDATE data = VALUES(data), expires_at = VALUES(expires_at)
+                ");
+            } else {
+                $stmt = $db->prepare("
+                    INSERT OR REPLACE INTO app_sessions (id, data, expires_at)
+                    VALUES (:id, :data, :exp)
+                ");
+            }
+            return $stmt->execute([':id' => $id, ':data' => $data, ':exp' => $exp]);
+        } catch (Exception $e) {
+            return false;
+        }
+    }
+
+    public function destroy(string $id): bool {
+        try {
+            $db = getDB();
+            $stmt = $db->prepare("DELETE FROM app_sessions WHERE id = :id");
+            return $stmt->execute([':id' => $id]);
+        } catch (Exception $e) {
+            return false;
+        }
+    }
+
+    public function gc(int $max_lifetime): int|false {
+        try {
+            $db = getDB();
+            $stmt = $db->prepare("DELETE FROM app_sessions WHERE expires_at < :now");
+            $stmt->execute([':now' => time()]);
+            return $stmt->rowCount();
+        } catch (Exception $e) {
+            return 0;
+        }
+    }
 }
+
+function initAppSession() {
+    if (session_status() === PHP_SESSION_NONE) {
+        try {
+            getDB();
+            $handler = new DbSessionHandler();
+            session_set_save_handler($handler, true);
+        } catch (Exception $e) {
+            // Fall back to default PHP file handler if DB unavailable
+        }
+        session_name('RBP_SESSION');
+        session_set_cookie_params([
+            'lifetime' => 604800,
+            'path'     => '/',
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+        session_start();
+    }
+}
+
+initAppSession();
 
 /**
  * Check if a user is currently authenticated

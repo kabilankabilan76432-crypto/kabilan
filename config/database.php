@@ -1,12 +1,29 @@
 <?php
 // Royal Biryani Palace (BiryaniTrack) - Database Configuration & Connection Manager
-// Dual Driver: MySQL PDO (Primary) with SQLite PDO (Automatic Fallback)
+// Dual Driver: Cloud/Local MySQL PDO (Env-Configurable) with SQLite PDO Fallback
 
-define('DB_HOST', '127.0.0.1');
-define('DB_PORT', '3306');
-define('DB_NAME', 'biryanitrack');
-define('DB_USER', 'root');
-define('DB_PASS', '');
+function envConfig($key, $default = '') {
+    $val = getenv($key);
+    if ($val !== false && $val !== '') {
+        return $val;
+    }
+    if (isset($_ENV[$key]) && $_ENV[$key] !== '') {
+        return $_ENV[$key];
+    }
+    return $default;
+}
+
+// Parse MYSQL_URL or DATABASE_URL if provided (e.g. mysql://user:pass@host:3306/dbname)
+$dbUrl = envConfig('MYSQL_URL', envConfig('DATABASE_URL', ''));
+$parsedDb = (!empty($dbUrl) && stripos($dbUrl, 'mysql') === 0) ? parse_url($dbUrl) : null;
+
+define('DB_HOST', $parsedDb['host'] ?? envConfig('DB_HOST', '127.0.0.1'));
+define('DB_PORT', (string)($parsedDb['port'] ?? envConfig('DB_PORT', '3306')));
+define('DB_NAME', isset($parsedDb['path']) ? ltrim($parsedDb['path'], '/') : envConfig('DB_NAME', 'biryanitrack'));
+define('DB_USER', isset($parsedDb['user']) ? urldecode($parsedDb['user']) : envConfig('DB_USER', 'root'));
+define('DB_PASS', isset($parsedDb['pass']) ? urldecode($parsedDb['pass']) : envConfig('DB_PASS', ''));
+define('DB_SSL',  strtolower(envConfig('DB_SSL', 'false')) === 'true');
+define('DB_SSL_CA', envConfig('DB_SSL_CA', ''));
 
 function getDbDriver() {
     global $BIRYANITRACK_DB_DRIVER;
@@ -21,34 +38,56 @@ function getDB() {
         return $pdo;
     }
 
-    // Attempt MySQL connection first
+    // Attempt MySQL connection first (Cloud MySQL via Env or Local XAMPP MySQL)
     try {
-        $dsn = "mysql:host=" . DB_HOST . ";port=" . DB_PORT . ";charset=utf8mb4";
         $options = [
             PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES   => false,
-            PDO::ATTR_TIMEOUT            => 2,
+            PDO::ATTR_TIMEOUT            => 3,
         ];
 
-        $tempPdo = new PDO($dsn, DB_USER, DB_PASS, $options);
-        $tempPdo->exec("CREATE DATABASE IF NOT EXISTS `" . DB_NAME . "` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;");
-        $tempPdo->exec("USE `" . DB_NAME . "`;");
+        if (DB_SSL || !empty(DB_SSL_CA)) {
+            if (!empty(DB_SSL_CA) && defined('PDO::MYSQL_ATTR_SSL_CA')) {
+                $options[PDO::MYSQL_ATTR_SSL_CA] = DB_SSL_CA;
+            }
+            if (defined('PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT')) {
+                $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = false;
+            }
+        }
 
-        $pdo = $tempPdo;
+        try {
+            // Connect directly to target database first (works on managed cloud MySQL without CREATE DATABASE privileges)
+            $dsn = "mysql:host=" . DB_HOST . ";port=" . DB_PORT . ";dbname=" . DB_NAME . ";charset=utf8mb4";
+            $pdo = new PDO($dsn, DB_USER, DB_PASS, $options);
+        } catch (PDOException $dbEx) {
+            // If database does not exist yet (MySQL code 1049), create it
+            if ((string)$dbEx->getCode() === '1049' || strpos($dbEx->getMessage(), '1049') !== false) {
+                $baseDsn = "mysql:host=" . DB_HOST . ";port=" . DB_PORT . ";charset=utf8mb4";
+                $tempPdo = new PDO($baseDsn, DB_USER, DB_PASS, $options);
+                $tempPdo->exec("CREATE DATABASE IF NOT EXISTS `" . DB_NAME . "` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;");
+                $tempPdo->exec("USE `" . DB_NAME . "`;");
+                $pdo = $tempPdo;
+            } else {
+                throw $dbEx;
+            }
+        }
+
         $BIRYANITRACK_DB_DRIVER = 'mysql';
         initDatabaseIfNeeded($pdo, 'mysql');
         ensureSchemaUpgrades($pdo, 'mysql');
         return $pdo;
 
     } catch (PDOException $e) {
-        // Fallback to SQLite PDO if MySQL server is not running or accessible
+        // Fallback to SQLite PDO (use /tmp when running in read-only serverless environment like Vercel)
         try {
-            $sqlitePath = __DIR__ . '/../database/biryanitrack.sqlite';
-            $sqliteDir = dirname($sqlitePath);
-            if (!is_dir($sqliteDir)) {
-                mkdir($sqliteDir, 0777, true);
-            }
+            $localDir = __DIR__ . '/../database';
+            $isVercel = (bool)envConfig('VERCEL', '');
+            $useTemp = $isVercel || (!is_dir($localDir) && !@mkdir($localDir, 0777, true)) || !is_writable($localDir);
+
+            $sqlitePath = $useTemp
+                ? (sys_get_temp_dir() . '/biryanitrack.sqlite')
+                : ($localDir . '/biryanitrack.sqlite');
 
             $pdo = new PDO("sqlite:" . $sqlitePath);
             $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
@@ -128,7 +167,6 @@ function runInstallScript($pdo, $driver = 'mysql') {
                 try {
                     $pdo->exec($q);
                 } catch (Exception $ex) {
-                    // Continue if object already exists
                 }
             }
         }
@@ -147,7 +185,6 @@ function runInstallScript($pdo, $driver = 'mysql') {
                 try {
                     $pdo->exec($sq);
                 } catch (Exception $ex) {
-                    // Ignore duplicate seed rows
                 }
             }
         }
@@ -158,6 +195,7 @@ function convertMySqlToSqlite($sql) {
     $sql = preg_replace('/\bINT\s+AUTO_INCREMENT\s+PRIMARY\s+KEY\b/i', 'INTEGER PRIMARY KEY AUTOINCREMENT', $sql);
     $sql = str_replace('AUTO_INCREMENT', '', $sql);
     $sql = str_replace('ENGINE=InnoDB', '', $sql);
+    $sql = str_replace('MEDIUMTEXT', 'TEXT', $sql);
     $sql = str_replace('ON DUPLICATE KEY UPDATE', '-- ', $sql);
     $sql = preg_replace('/TINYINT\(\d+\)/i', 'INTEGER', $sql);
     $sql = preg_replace('/DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP/i', 'DATETIME DEFAULT CURRENT_TIMESTAMP', $sql);
@@ -211,6 +249,17 @@ function ensureSchemaUpgrades($pdo, $driver = 'sqlite') {
     $pk = ($driver === 'sqlite') ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'INT AUTO_INCREMENT PRIMARY KEY';
 
     // 1. Create new tables if upgrading an existing database
+    if (!tableExists($pdo, 'app_sessions', $driver)) {
+        $textCol = ($driver === 'sqlite') ? 'TEXT' : 'MEDIUMTEXT';
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS app_sessions (
+                id VARCHAR(128) PRIMARY KEY,
+                data {$textCol} NOT NULL,
+                expires_at INT NOT NULL
+            )
+        ");
+    }
+
     if (!tableExists($pdo, 'offers', $driver)) {
         $pdo->exec("
             CREATE TABLE IF NOT EXISTS offers (
@@ -298,6 +347,13 @@ function ensureSchemaUpgrades($pdo, $driver = 'sqlite') {
                 } catch (Exception $e) {
                 }
             }
+        }
+    }
+
+    if ($driver === 'mysql') {
+        try {
+            $pdo->exec("ALTER TABLE menu_items MODIFY COLUMN image_url MEDIUMTEXT NULL");
+        } catch (Exception $e) {
         }
     }
 

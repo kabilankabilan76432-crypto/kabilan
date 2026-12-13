@@ -75,20 +75,33 @@ class Menu {
         }
 
         $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-        $allowed = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
-        if (!in_array($ext, $allowed, true)) {
+        $allowed = [
+            'jpg'  => 'image/jpeg',
+            'jpeg' => 'image/jpeg',
+            'png'  => 'image/png',
+            'webp' => 'image/webp',
+            'gif'  => 'image/gif',
+        ];
+        if (!isset($allowed[$ext])) {
             return null;
         }
 
         $uploadDir = __DIR__ . '/../assets/uploads/menu';
-        if (!is_dir($uploadDir)) {
-            mkdir($uploadDir, 0775, true);
+        $isVercel = (bool)getenv('VERCEL');
+        if (!$isVercel && (is_dir($uploadDir) || @mkdir($uploadDir, 0775, true)) && is_writable($uploadDir)) {
+            $filename = 'dish_' . date('Ymd_His') . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
+            $destPath = $uploadDir . '/' . $filename;
+            if (move_uploaded_file($file['tmp_name'], $destPath)) {
+                return 'assets/uploads/menu/' . $filename;
+            }
         }
 
-        $filename = 'dish_' . date('Ymd_His') . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
-        $destPath = $uploadDir . '/' . $filename;
-        if (move_uploaded_file($file['tmp_name'], $destPath)) {
-            return 'assets/uploads/menu/' . $filename;
+        // Read-only serverless fallback (e.g. Vercel): store compact image as data URI in DB
+        if ($file['size'] <= 1572864 && is_readable($file['tmp_name'])) {
+            $raw = @file_get_contents($file['tmp_name']);
+            if ($raw !== false) {
+                return 'data:' . $allowed[$ext] . ';base64,' . base64_encode($raw);
+            }
         }
         return null;
     }

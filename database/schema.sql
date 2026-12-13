@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS menu_items (
     category VARCHAR(50) NOT NULL DEFAULT 'Chicken Biryani',
     price DECIMAL(10,2) NOT NULL,
     description TEXT NULL,
-    image_url VARCHAR(255) NULL,
+    image_url MEDIUMTEXT NULL,
     is_available TINYINT(1) DEFAULT 1,
     is_bestseller TINYINT(1) DEFAULT 0,
     is_todays_special TINYINT(1) DEFAULT 0,
@@ -193,4 +193,10 @@ CREATE TABLE IF NOT EXISTS activity_logs (
     details TEXT NULL,
     ip_address VARCHAR(45) NULL,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS app_sessions (
+    id VARCHAR(128) PRIMARY KEY,
+    data MEDIUMTEXT NOT NULL,
+    expires_at INT NOT NULL
 );
