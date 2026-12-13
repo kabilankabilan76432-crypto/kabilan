@@ -1,0 +1,7 @@
+.git
+database/*.sqlite
+database/*.db
+uploads/*
+assets/uploads/menu/*
+!assets/uploads/menu/.gitkeep
+*.log
