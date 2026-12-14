@@ -112,14 +112,15 @@ function getDB() {
             $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
             $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
 
-            // Detect broken legacy SQLite file where tables lacked INTEGER PRIMARY KEY AUTOINCREMENT or users failed to seed
+            // Detect broken or partial legacy SQLite file (e.g., missing orders table or null IDs)
             $needsFreshRebuild = false;
             try {
                 $tbl = $pdo->query("SELECT name FROM sqlite_master WHERE type='table' AND name='users'")->fetch();
+                $ordersTbl = $pdo->query("SELECT name FROM sqlite_master WHERE type='table' AND name='orders'")->fetch();
                 if ($tbl) {
                     $uCount = intval($pdo->query("SELECT COUNT(*) FROM users")->fetchColumn());
                     $nullMenuIds = intval($pdo->query("SELECT COUNT(*) FROM menu_items WHERE id IS NULL")->fetchColumn());
-                    if ($uCount === 0 || $nullMenuIds > 0) {
+                    if ($uCount === 0 || $nullMenuIds > 0 || !$ordersTbl) {
                         $needsFreshRebuild = true;
                     }
                 }
@@ -161,14 +162,14 @@ function getDB() {
 function initDatabaseIfNeeded($pdo, $driver = 'mysql') {
     try {
         if ($driver === 'mysql') {
-            $stmt = $pdo->query("SHOW TABLES LIKE 'users'");
-            $exists = $stmt->fetch();
+            $usersExists  = (bool)$pdo->query("SHOW TABLES LIKE 'users'")->fetch();
+            $ordersExists = (bool)$pdo->query("SHOW TABLES LIKE 'orders'")->fetch();
         } else {
-            $stmt = $pdo->query("SELECT name FROM sqlite_master WHERE type='table' AND name='users'");
-            $exists = $stmt->fetch();
+            $usersExists  = (bool)$pdo->query("SELECT name FROM sqlite_master WHERE type='table' AND name='users'")->fetch();
+            $ordersExists = (bool)$pdo->query("SELECT name FROM sqlite_master WHERE type='table' AND name='orders'")->fetch();
         }
 
-        if (!$exists) {
+        if (!$usersExists || !$ordersExists) {
             runInstallScript($pdo, $driver);
         }
     } catch (Exception $e) {

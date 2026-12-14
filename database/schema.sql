@@ -113,7 +113,6 @@ CREATE TABLE IF NOT EXISTS orders (
     payment_method VARCHAR(50) NOT NULL DEFAULT 'Cash on Delivery',
     payment_ref VARCHAR(100) NULL,
     notes TEXT NULL,
-    order_type VARCHAR(20) NOT NULL DEFAULT 'instant',
     scheduled_for DATETIME NULL,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
