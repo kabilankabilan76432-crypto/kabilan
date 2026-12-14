@@ -151,19 +151,24 @@ require_once __DIR__ . '/../includes/header.php';
                     <p class="text-center text-muted small mb-0"><i class="bi bi-arrow-repeat me-1"></i> Live tracking auto-refreshes every 5 seconds when staff updates your order</p>
                 <?php endif; ?>
 
-                <?php if ($isPrebook): ?>
+                <?php if ($isPrebook):
+                    $trackMeta = getPrebookingTimingMeta($order['visit_date'] ?? '', $order['visit_time'] ?? '', $normStatus);
+                ?>
                     <div class="mt-4 p-3 rounded-3 border border-warning" style="background: rgba(212, 175, 55, 0.12);">
-                        <div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
                             <h6 class="fw-bold text-gold mb-0"><i class="bi bi-calendar2-check-fill me-2"></i> Your Hotel Dine-In Pre-Booking Pass</h6>
-                            <?php if (!empty($order['assigned_table'])): ?>
-                                <span class="badge bg-success fs-6">Assigned Table: <?php echo htmlspecialchars($order['assigned_table']); ?></span>
-                            <?php endif; ?>
+                            <div class="d-flex gap-2 align-items-center">
+                                <span class="badge <?php echo $trackMeta['badge_class']; ?>"><?php echo htmlspecialchars($trackMeta['urgency_text']); ?></span>
+                                <?php if (!empty($order['assigned_table'])): ?>
+                                    <span class="badge bg-success fs-6">Assigned Table: <?php echo htmlspecialchars($order['assigned_table']); ?></span>
+                                <?php endif; ?>
+                            </div>
                         </div>
                         <div class="row g-2 small">
                             <div class="col-sm-3"><strong>Date:</strong> <?php echo htmlspecialchars($order['visit_date'] ?? ''); ?></div>
-                            <div class="col-sm-3"><strong>Time:</strong> <?php echo htmlspecialchars($order['visit_time'] ?? ''); ?></div>
-                            <div class="col-sm-3"><strong>Guests:</strong> <?php echo intval($order['guest_count'] ?? 1); ?></div>
-                            <div class="col-sm-3"><strong>Seating:</strong> <?php echo htmlspecialchars($order['table_preference'] ?? 'Standard'); ?></div>
+                            <div class="col-sm-3"><strong>Arrival:</strong> <?php echo htmlspecialchars(formatVisitTimeDisplay($order['visit_time'] ?? '')); ?></div>
+                            <div class="col-sm-3"><strong>Kitchen Prep:</strong> <?php echo htmlspecialchars($trackMeta['prep_start_label']); ?></div>
+                            <div class="col-sm-3"><strong>Guests:</strong> <?php echo intval($order['guest_count'] ?? 1); ?> (<?php echo htmlspecialchars($order['table_preference'] ?? 'Standard'); ?>)</div>
                             <div class="col-12 text-muted"><i class="bi bi-geo-alt-fill text-orange me-1"></i> <strong>Hotel Address:</strong> <?php echo RESTAURANT_NAME; ?>, <?php echo RESTAURANT_ADDRESS; ?></div>
                         </div>
                     </div>

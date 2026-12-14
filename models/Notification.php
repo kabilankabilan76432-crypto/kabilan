@@ -114,7 +114,7 @@ class Notification {
         $email      = $order['customer_email'] ?? '';
         $amount     = number_format((float)($order['total_amount'] ?? 0), 2);
         $isPrebook  = (($order['order_type'] ?? 'Delivery') === 'Dine-In Pre-Booking');
-        $visitInfo  = $isPrebook ? (" for " . ($order['visit_date'] ?? '') . " at " . ($order['visit_time'] ?? '') . " (" . intval($order['guest_count'] ?? 1) . " guests)") : '';
+        $visitInfo  = $isPrebook ? (" for " . ($order['visit_date'] ?? '') . " at " . formatVisitTimeDisplay($order['visit_time'] ?? '') . " (" . intval($order['guest_count'] ?? 1) . " guests)") : '';
         $tableLabel = !empty($order['assigned_table']) ? (" Table: " . $order['assigned_table'] . ".") : '';
 
         $templates = [

@@ -1,5 +1,8 @@
 <?php
 // Royal Biryani Palace (BiryaniTrack) - Helper Functions & Display Utilities
+if (function_exists('date_default_timezone_set')) {
+    date_default_timezone_set('Asia/Kolkata');
+}
 
 define('RESTAURANT_NAME', 'Royal Biryani Palace');
 define('RESTAURANT_TAGLINE', 'Authentic Hyderabadi Dum Biryani & Kebabs');
@@ -226,16 +229,13 @@ function buildShareReceiptText($order, $baseUrl = '') {
     $lines[] = "Order ID: " . ($order['order_number'] ?? '');
     if (($order['order_type'] ?? 'Delivery') === 'Dine-In Pre-Booking') {
         $lines[] = "Type: Hotel Dine-In Pre-Booking";
-        $lines[] = "Arrival: " . ($order['visit_date'] ?? '') . " at " . ($order['visit_time'] ?? '') . " (" . intval($order['guest_count'] ?? 1) . " Guests)";
+        $lines[] = "Arrival: " . ($order['visit_date'] ?? '') . " at " . formatVisitTimeDisplay($order['visit_time'] ?? '') . " (" . intval($order['guest_count'] ?? 1) . " Guests)";
         if (!empty($order['assigned_table'])) {
             $lines[] = "Assigned Table: " . $order['assigned_table'];
         }
     }
     $lines[] = "Customer: " . ($order['customer_name'] ?? '') . " (" . ($order['customer_phone'] ?? '') . ")";
     $lines[] = "Date: " . formatDateTime($order['created_at'] ?? date('Y-m-d H:i:s'));
-    if (isPrebookOrder($order)) {
-        $lines[] = "Order Type: PREBOOK (Scheduled for " . formatDateTime($order['scheduled_for']) . ")";
-    }
     $lines[] = "--------------------------------";
     if (!empty($order['items'])) {
         foreach ($order['items'] as $it) {
@@ -284,4 +284,103 @@ function logActivity($action, $details = '', $userName = null) {
     } catch (Exception $e) {
         // Silently capture log failures
     }
+}
+
+/**
+ * Format a stored pre-booking time string (HH:MM or hh:mm AM/PM) for clean UI display
+ */
+function formatVisitTimeDisplay($visitTime) {
+    $raw = trim((string)$visitTime);
+    if ($raw === '') {
+        return 'N/A';
+    }
+    $ts = strtotime('1970-01-01 ' . $raw);
+    if ($ts === false) {
+        return $raw;
+    }
+    return date('h:i A', $ts);
+}
+
+/**
+ * Compute Kitchen Prep Timing & Urgency Metadata for a Dine-In Pre-Booking Order
+ */
+function getPrebookingTimingMeta($visitDate, $visitTime, $orderStatus = 'Order Placed') {
+    $normStatus = normalizeOrderStatus($orderStatus);
+    $dateStr = trim((string)$visitDate) ?: date('Y-m-d');
+    $timeStr = trim((string)$visitTime) ?: '19:30';
+
+    $arrivalTs = strtotime($dateStr . ' ' . $timeStr);
+    if ($arrivalTs === false) {
+        $arrivalTs = time() + 3600;
+    }
+
+    $prepLeadMinutes = 25;
+    $prepStartTs = $arrivalTs - ($prepLeadMinutes * 60);
+    $now = time();
+    $minutesLeft = (int)round(($arrivalTs - $now) / 60);
+    $prepDeltaMinutes = (int)round(($prepStartTs - $now) / 60);
+
+    $today = date('Y-m-d', $now);
+    $tomorrow = date('Y-m-d', strtotime('+1 day', $now));
+    if ($dateStr === $today) {
+        $dateLabel = 'Today';
+    } elseif ($dateStr === $tomorrow) {
+        $dateLabel = 'Tomorrow';
+    } else {
+        $dateLabel = date('d M Y', $arrivalTs);
+    }
+
+    $timeDisplay = date('h:i A', $arrivalTs);
+    $prepStartLabel = date('h:i A', $prepStartTs);
+    if (date('Y-m-d', $prepStartTs) !== $today) {
+        $prepStartLabel = date('d M, h:i A', $prepStartTs);
+    }
+
+    $isUrgent = false;
+    if (in_array($normStatus, ['Served', 'Delivered'], true)) {
+        $badgeClass = 'bg-success';
+        $urgencyText = 'Completed';
+    } elseif (in_array($normStatus, ['Cancelled', 'Rejected'], true)) {
+        $badgeClass = 'bg-danger';
+        $urgencyText = $normStatus;
+    } elseif ($normStatus === 'Table Ready') {
+        $badgeClass = 'bg-primary';
+        $urgencyText = $minutesLeft <= 0 ? 'Guest Arriving / At Table' : "Ready • Arrives in {$minutesLeft}m";
+    } elseif ($minutesLeft < -15) {
+        $badgeClass = 'bg-danger';
+        $urgencyText = 'Overdue by ' . abs($minutesLeft) . ' mins';
+        $isUrgent = true;
+    } elseif ($minutesLeft <= 0) {
+        $badgeClass = 'bg-danger';
+        $urgencyText = 'ARRIVING NOW!';
+        $isUrgent = true;
+    } elseif ($prepDeltaMinutes <= 0) {
+        $badgeClass = 'bg-danger';
+        $urgencyText = "PREP NOW • Arrives in {$minutesLeft}m";
+        $isUrgent = true;
+    } elseif ($prepDeltaMinutes <= 20) {
+        $badgeClass = 'bg-warning text-dark';
+        $urgencyText = "Prep in {$prepDeltaMinutes}m • Arrives in {$minutesLeft}m";
+        $isUrgent = true;
+    } else {
+        $hours = intdiv($minutesLeft, 60);
+        $mins = $minutesLeft % 60;
+        $etaLabel = $hours > 0 ? "{$hours}h {$mins}m" : "{$mins}m";
+        $badgeClass = 'bg-info text-dark';
+        $urgencyText = "Scheduled (in {$etaLabel})";
+    }
+
+    return [
+        'timestamp'        => $arrivalTs,
+        'minutes_left'     => $minutesLeft,
+        'prep_start_ts'    => $prepStartTs,
+        'prep_start_label' => $prepStartLabel,
+        'date_label'       => $dateLabel,
+        'time_display'     => $timeDisplay,
+        'visit_display'    => $dateLabel . ', ' . $timeDisplay,
+        'badge_class'      => $badgeClass,
+        'urgency_text'     => $urgencyText,
+        'is_urgent'        => $isUrgent,
+        'sort_key'         => $arrivalTs,
+    ];
 }

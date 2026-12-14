@@ -47,7 +47,7 @@ require_once __DIR__ . '/../includes/header.php';
                                         <span class="fw-bold text-orange"><?php echo htmlspecialchars($ord['order_number']); ?></span>
                                         <?php if (($ord['order_type'] ?? 'Delivery') === 'Dine-In Pre-Booking'): ?>
                                             <span class="badge bg-warning text-dark ms-1">Dine-In Pre-Book</span>
-                                            <small class="d-block text-muted">Visit: <?php echo htmlspecialchars($ord['visit_date'] ?? ''); ?> at <?php echo htmlspecialchars($ord['visit_time'] ?? ''); ?></small>
+                                            <small class="d-block text-muted">Visit: <?php echo htmlspecialchars($ord['visit_date'] ?? ''); ?> at <?php echo htmlspecialchars(formatVisitTimeDisplay($ord['visit_time'] ?? '')); ?></small>
                                         <?php endif; ?>
                                     </td>
                                     <td><small><?php echo formatDateTime($ord['created_at']); ?></small></td>

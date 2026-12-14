@@ -82,10 +82,13 @@ require_once __DIR__ . '/../includes/header.php';
                                                 <?php endif; ?>
                                             </div>
                                             <small class="text-muted d-block"><?php echo formatDateTime($ord['created_at']); ?></small>
-                                            <?php if (($ord['order_type'] ?? 'Delivery') === 'Dine-In Pre-Booking'): ?>
+                                            <?php if (($ord['order_type'] ?? 'Delivery') === 'Dine-In Pre-Booking'):
+                                                $stMeta = getPrebookingTimingMeta($ord['visit_date'] ?? '', $ord['visit_time'] ?? '', $normStatus);
+                                            ?>
                                                 <small class="text-gold d-block">
-                                                    <i class="bi bi-calendar2-check me-1"></i><?php echo htmlspecialchars($ord['visit_date'] ?? ''); ?> @ <?php echo htmlspecialchars($ord['visit_time'] ?? ''); ?> (<?php echo intval($ord['guest_count'] ?? 1); ?>G)
+                                                    <i class="bi bi-calendar2-check me-1"></i><?php echo htmlspecialchars($stMeta['visit_display']); ?> &bull; Prep: <?php echo htmlspecialchars($stMeta['prep_start_label']); ?> (<?php echo intval($ord['guest_count'] ?? 1); ?>G)
                                                     <?php if (!empty($ord['assigned_table'])): ?> &bull; <strong><?php echo htmlspecialchars($ord['assigned_table']); ?></strong><?php endif; ?>
+                                                    <span class="badge <?php echo $stMeta['badge_class']; ?> ms-1"><?php echo htmlspecialchars($stMeta['urgency_text']); ?></span>
                                                 </small>
                                             <?php endif; ?>
                                         </td>

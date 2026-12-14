@@ -57,7 +57,7 @@ if (!$order) {
             <h6 class="fw-bold text-uppercase text-muted small">Order Meta:</h6>
             <p class="mb-1"><strong>Type:</strong> <?php echo htmlspecialchars($order['order_type'] ?? 'Delivery'); ?></p>
             <?php if (($order['order_type'] ?? 'Delivery') === 'Dine-In Pre-Booking'): ?>
-                <p class="mb-1"><strong>Visit Slot:</strong> <?php echo htmlspecialchars($order['visit_date'] ?? ''); ?> at <?php echo htmlspecialchars($order['visit_time'] ?? ''); ?> (<?php echo intval($order['guest_count'] ?? 1); ?> Guests)</p>
+                <p class="mb-1"><strong>Visit Slot:</strong> <?php echo htmlspecialchars($order['visit_date'] ?? ''); ?> at <?php echo htmlspecialchars(formatVisitTimeDisplay($order['visit_time'] ?? '')); ?> (<?php echo intval($order['guest_count'] ?? 1); ?> Guests)</p>
                 <?php if (!empty($order['assigned_table'])): ?>
                     <p class="mb-1"><strong>Assigned Table:</strong> <?php echo htmlspecialchars($order['assigned_table']); ?></p>
                 <?php endif; ?>

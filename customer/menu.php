@@ -48,7 +48,8 @@ require_once __DIR__ . '/../includes/header.php';
                         </span>
                     </a>
                 <?php else: ?>
-                    <a href="../login.php?redirect=customer/menu.php" class="btn btn-primary-custom shadow px-4 py-2">
+                    <?php $loginRedirectTarget = urlencode($isPrebookMode ? 'customer/menu.php?mode=prebook' : 'customer/menu.php'); ?>
+                    <a href="../login.php?redirect=<?php echo $loginRedirectTarget; ?>" class="btn btn-primary-custom shadow px-4 py-2">
                         <i class="bi bi-box-arrow-in-right me-2"></i> Login to Order Food
                     </a>
                 <?php endif; ?>
@@ -80,7 +81,7 @@ require_once __DIR__ . '/../includes/header.php';
                 <strong>Customer Login Required to Order:</strong> Browse our menu freely, and sign in or create an account to add items to your cart and place an order.
             </div>
             <div class="d-flex gap-2 flex-shrink-0">
-                <a href="../login.php?redirect=customer/menu.php" class="btn btn-sm btn-dark fw-bold">Sign In</a>
+                <a href="../login.php?redirect=<?php echo urlencode($isPrebookMode ? 'customer/menu.php?mode=prebook' : 'customer/menu.php'); ?>" class="btn btn-sm btn-dark fw-bold">Sign In</a>
                 <a href="../register.php" class="btn btn-sm btn-outline-dark fw-bold">Register</a>
             </div>
         </div>
@@ -90,11 +91,12 @@ require_once __DIR__ . '/../includes/header.php';
     <div class="row g-3 mb-4 align-items-center">
         <div class="col-lg-8">
             <div class="category-pills-scroll">
-                <a href="menu.php" class="btn btn-sm <?php echo $categoryFilter === 'all' ? 'btn-primary-custom' : 'btn-outline-secondary'; ?>">
+                <?php $modeQuery = $isPrebookMode ? 'mode=prebook&' : ''; ?>
+                <a href="menu.php<?php echo $isPrebookMode ? '?mode=prebook' : ''; ?>" class="btn btn-sm <?php echo $categoryFilter === 'all' ? 'btn-primary-custom' : 'btn-outline-secondary'; ?>">
                     All Categories
                 </a>
                 <?php foreach ($categories as $cat): ?>
-                    <a href="menu.php?category=<?php echo urlencode($cat); ?>" class="btn btn-sm <?php echo $categoryFilter === $cat ? 'btn-primary-custom' : 'btn-outline-secondary'; ?>">
+                    <a href="menu.php?<?php echo $modeQuery; ?>category=<?php echo urlencode($cat); ?>" class="btn btn-sm <?php echo $categoryFilter === $cat ? 'btn-primary-custom' : 'btn-outline-secondary'; ?>">
                         <?php echo htmlspecialchars($cat); ?>
                     </a>
                 <?php endforeach; ?>
@@ -102,6 +104,9 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
         <div class="col-lg-4">
             <form method="GET" action="menu.php">
+                <?php if ($isPrebookMode): ?>
+                    <input type="hidden" name="mode" value="prebook">
+                <?php endif; ?>
                 <?php if ($categoryFilter !== 'all'): ?>
                     <input type="hidden" name="category" value="<?php echo htmlspecialchars($categoryFilter); ?>">
                 <?php endif; ?>
@@ -168,7 +173,7 @@ require_once __DIR__ . '/../includes/header.php';
                                             </button>
                                         </div>
                                     <?php else: ?>
-                                        <a href="../login.php?redirect=customer/menu.php" class="btn btn-sm btn-outline-custom px-3">
+                                        <a href="../login.php?redirect=<?php echo urlencode($isPrebookMode ? 'customer/menu.php?mode=prebook' : 'customer/menu.php'); ?>" class="btn btn-sm btn-outline-custom px-3">
                                             <i class="bi bi-lock-fill me-1"></i> Login to Order
                                         </a>
                                     <?php endif; ?>

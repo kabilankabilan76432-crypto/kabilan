@@ -29,6 +29,11 @@ $currentScript = basename($_SERVER['SCRIPT_NAME']);
                 </a>
             </li>
             <li>
+                <a href="<?php echo $appUrl; ?>/staff/prebookings.php" class="sidebar-link <?php echo $currentScript === 'prebookings.php' ? 'active' : ''; ?>">
+                    <i class="bi bi-calendar2-check me-2"></i> Pre-Booking Schedule
+                </a>
+            </li>
+            <li>
                 <a href="<?php echo $appUrl; ?>/admin/menu.php" class="sidebar-link <?php echo $currentScript === 'menu.php' ? 'active' : ''; ?>">
                     <i class="bi bi-journal-text me-2"></i> Menu &amp; Prices
                 </a>
@@ -77,6 +82,11 @@ $currentScript = basename($_SERVER['SCRIPT_NAME']);
             <li class="nav-item">
                 <a href="<?php echo $appUrl; ?>/staff/index.php" class="sidebar-link <?php echo $currentScript === 'index.php' ? 'active' : ''; ?>">
                     <i class="bi bi-display me-2"></i> Kitchen Order Display
+                </a>
+            </li>
+            <li>
+                <a href="<?php echo $appUrl; ?>/staff/prebookings.php" class="sidebar-link <?php echo $currentScript === 'prebookings.php' ? 'active' : ''; ?>">
+                    <i class="bi bi-calendar2-check me-2"></i> Pre-Booking Schedule
                 </a>
             </li>
             <li>

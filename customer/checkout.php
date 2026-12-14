@@ -93,9 +93,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($orderType === 'Delivery' && empty($address)) {
             $error = 'Please enter your Delivery Address.';
         } elseif ($orderType === 'Dine-In Pre-Booking' && (empty($visitDate) || empty($visitTime))) {
-            $error = 'Please choose your Arrival Date and Time Slot for Hotel Dine-In Pre-Booking.';
+            $error = 'Please choose your Arrival Date and Time for Hotel Dine-In Pre-Booking.';
         } elseif ($orderType === 'Dine-In Pre-Booking' && $visitDate < date('Y-m-d')) {
             $error = 'Pre-booking visit date cannot be in the past.';
+        } elseif ($orderType === 'Dine-In Pre-Booking' && strtotime($visitDate . ' ' . $visitTime) === false) {
+            $error = 'Please enter a valid arrival time for your Hotel Pre-Booking.';
         } else {
             if ($orderType === 'Delivery' && $user && $saveAddress) {
                 User::updateProfile($user['id'], $name, $email ?: $user['email'], $phone, $address);
@@ -103,7 +105,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             if ($orderType === 'Dine-In Pre-Booking') {
-                $finalAddress = 'Hotel Dine-In: ' . RESTAURANT_ADDRESS . " | Arrival: {$visitDate} at {$visitTime} ({$guestCount} Guests, {$tablePreference})";
+                $formattedVisitTime = formatVisitTimeDisplay($visitTime);
+                $finalAddress = 'Hotel Dine-In: ' . RESTAURANT_ADDRESS . " | Arrival: {$visitDate} at {$formattedVisitTime} ({$guestCount} Guests, {$tablePreference})";
                 $finalDeliveryCharge = 0.00;
             } else {
                 $finalAddress = $address;
@@ -172,10 +175,20 @@ $prefillPhone = $_POST['customer_phone'] ?? ($savedProfile['phone'] ?? ($savedCu
 $prefillEmail = $_POST['customer_email'] ?? ($savedProfile['email'] ?? '');
 $prefillAddress = $_POST['delivery_address'] ?? ($savedProfile['address'] ?? ($savedCustomer['address'] ?? ''));
 
-$timeSlots = [
-    '12:00 PM', '12:30 PM', '01:00 PM', '01:30 PM', '02:00 PM', '02:30 PM',
-    '06:30 PM', '07:00 PM', '07:30 PM', '08:00 PM', '08:30 PM', '09:00 PM',
-    '09:30 PM', '10:00 PM', '10:30 PM', '11:00 PM'
+// Default arrival time: current IST time + 45 mins rounded up to 15-min interval
+$defaultTs = (int)(ceil((time() + 2700) / 900) * 900);
+$defaultVisitTime24 = date('H:i', $defaultTs);
+$prevVisitTime = $_POST['visit_time'] ?? $defaultVisitTime24;
+if (!preg_match('/^\d{2}:\d{2}$/', $prevVisitTime) && strtotime('1970-01-01 ' . $prevVisitTime) !== false) {
+    $prevVisitTime = date('H:i', strtotime('1970-01-01 ' . $prevVisitTime));
+}
+$quickTimeChips = [
+    '12:30' => '12:30 PM',
+    '13:30' => '01:30 PM',
+    '16:00' => '04:00 PM',
+    '19:30' => '07:30 PM',
+    '20:30' => '08:30 PM',
+    '21:30' => '09:30 PM',
 ];
 
 $pageTitle = 'Secure Checkout - Royal Biryani Palace';
@@ -282,15 +295,15 @@ require_once __DIR__ . '/../includes/header.php';
                                     <input type="date" class="form-control" id="visit_date" name="visit_date" min="<?php echo date('Y-m-d'); ?>" value="<?php echo htmlspecialchars($_POST['visit_date'] ?? date('Y-m-d')); ?>">
                                 </div>
                                 <div class="col-md-6">
-                                    <label for="visit_time" class="form-label small fw-bold">Arrival Time Slot *</label>
-                                    <select class="form-select" id="visit_time" name="visit_time">
-                                        <?php
-                                        $prevTime = $_POST['visit_time'] ?? '07:30 PM';
-                                        foreach ($timeSlots as $slot):
-                                        ?>
-                                            <option value="<?php echo $slot; ?>" <?php echo $prevTime === $slot ? 'selected' : ''; ?>><?php echo $slot; ?></option>
+                                    <label for="visit_time" class="form-label small fw-bold">Exact Arrival Time (Kitchen Preps 25m Prior) *</label>
+                                    <input type="time" class="form-control" id="visit_time" name="visit_time" value="<?php echo htmlspecialchars($prevVisitTime); ?>">
+                                    <div class="d-flex flex-wrap gap-1 mt-2">
+                                        <?php foreach ($quickTimeChips as $val24 => $label12): ?>
+                                            <button type="button" class="btn btn-outline-warning btn-sm py-0 px-2 quick-time-chip" data-time="<?php echo $val24; ?>" style="font-size: 0.72rem;">
+                                                <?php echo $label12; ?>
+                                            </button>
                                         <?php endforeach; ?>
-                                    </select>
+                                    </div>
                                 </div>
                                 <div class="col-md-6">
                                     <label for="guest_count" class="form-label small fw-bold">Number of Guests *</label>
@@ -425,6 +438,8 @@ document.addEventListener('DOMContentLoaded', function() {
     const deliveryBlock = document.getElementById('deliveryFieldsBlock');
     const prebookBlock = document.getElementById('prebookFieldsBlock');
     const deliveryAddrInput = document.getElementById('delivery_address');
+    const visitDateInput = document.getElementById('visit_date');
+    const visitTimeInput = document.getElementById('visit_time');
     const summaryModeBadge = document.getElementById('summaryModeBadge');
     const summaryDeliveryVal = document.getElementById('summaryDeliveryVal');
     const summaryGrandTotal = document.getElementById('summaryGrandTotal');
@@ -449,6 +464,8 @@ document.addEventListener('DOMContentLoaded', function() {
             deliveryBlock.classList.add('d-none');
             prebookBlock.classList.remove('d-none');
             deliveryAddrInput.removeAttribute('required');
+            if (visitDateInput) visitDateInput.setAttribute('required', 'required');
+            if (visitTimeInput) visitTimeInput.setAttribute('required', 'required');
             summaryModeBadge.innerText = 'Dine-In Pre-Booking';
             summaryDeliveryVal.innerText = 'FREE (Hotel Dine-In)';
             summaryDeliveryVal.className = 'fw-bold text-success';
@@ -460,6 +477,8 @@ document.addEventListener('DOMContentLoaded', function() {
             deliveryBlock.classList.remove('d-none');
             prebookBlock.classList.add('d-none');
             deliveryAddrInput.setAttribute('required', 'required');
+            if (visitDateInput) visitDateInput.removeAttribute('required');
+            if (visitTimeInput) visitTimeInput.removeAttribute('required');
             summaryModeBadge.innerText = 'Delivery';
             summaryDeliveryVal.innerText = deliveryFeeFmt;
             summaryDeliveryVal.className = 'fw-semibold' + (deliveryFeeFmt === 'FREE' ? ' text-success' : '');
@@ -490,6 +509,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
     document.querySelectorAll('.order-type-radio').forEach(r => r.addEventListener('change', updateOrderModeUI));
     document.querySelectorAll('input[name="payment_method"]').forEach(r => r.addEventListener('change', updatePayBtn));
+    document.querySelectorAll('.quick-time-chip').forEach(btn => {
+        btn.addEventListener('click', function() {
+            if (visitTimeInput) {
+                visitTimeInput.value = this.getAttribute('data-time');
+            }
+        });
+    });
     updateOrderModeUI();
 });
 </script>

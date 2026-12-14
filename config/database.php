@@ -1,6 +1,9 @@
 <?php
 // Royal Biryani Palace (BiryaniTrack) - Database Configuration & Connection Manager
 // Dual Driver: Cloud/Local MySQL PDO (Env-Configurable) with SQLite PDO Fallback
+if (function_exists('date_default_timezone_set')) {
+    date_default_timezone_set('Asia/Kolkata');
+}
 
 function envConfig($key, $default = '') {
     $val = getenv($key);
@@ -38,13 +41,29 @@ function getDB() {
         return $pdo;
     }
 
+    $isVercel = (bool)envConfig('VERCEL', '');
+    $dbUrlSet = !empty(envConfig('MYSQL_URL', envConfig('DATABASE_URL', ''))) || !empty(envConfig('DB_HOST', ''));
+
     // Attempt MySQL connection first (Cloud MySQL via Env or Local XAMPP MySQL)
     try {
+        if ($isVercel && !$dbUrlSet) {
+            throw new PDOException('No cloud MySQL env configured on Vercel; using SQLite directly.');
+        }
+
+        // Fast TCP reachability check so offline local MySQL fails in <=0.5s instead of hanging Windows TCP retries
+        if (function_exists('fsockopen')) {
+            $sock = @fsockopen(DB_HOST, (int)DB_PORT, $errno, $errstr, 0.5);
+            if ($sock === false) {
+                throw new PDOException("MySQL port unreachable ({$errstr})");
+            }
+            @fclose($sock);
+        }
+
         $options = [
             PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES   => false,
-            PDO::ATTR_TIMEOUT            => 3,
+            PDO::ATTR_TIMEOUT            => 2,
         ];
 
         if (DB_SSL || !empty(DB_SSL_CA)) {
@@ -117,6 +136,12 @@ function getDB() {
             }
 
             $pdo->exec("PRAGMA foreign_keys = ON;");
+            $pdo->exec("PRAGMA busy_timeout = 5000;");
+            try {
+                $pdo->exec("PRAGMA journal_mode = WAL;");
+            } catch (Exception $walEx) {
+                // Ignore if filesystem does not support WAL (e.g. read-only mount)
+            }
 
             $BIRYANITRACK_DB_DRIVER = 'sqlite';
             initDatabaseIfNeeded($pdo, 'sqlite');

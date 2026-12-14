@@ -57,7 +57,7 @@ require_once __DIR__ . '/../includes/header.php';
                         </div>
                         <div class="row g-2 small">
                             <div class="col-6"><strong>Visit Date:</strong> <?php echo htmlspecialchars($order['visit_date'] ?? ''); ?></div>
-                            <div class="col-6"><strong>Arrival Time:</strong> <?php echo htmlspecialchars($order['visit_time'] ?? ''); ?></div>
+                            <div class="col-6"><strong>Arrival Time:</strong> <?php echo htmlspecialchars(formatVisitTimeDisplay($order['visit_time'] ?? '')); ?></div>
                             <div class="col-6"><strong>Guests:</strong> <?php echo intval($order['guest_count'] ?? 1); ?> Persons</div>
                             <div class="col-6"><strong>Seating:</strong> <?php echo htmlspecialchars($order['table_preference'] ?? 'Standard'); ?></div>
                             <?php if (!empty($order['assigned_table'])): ?>
