@@ -41,11 +41,32 @@ require_once __DIR__ . '/../includes/header.php';
                     <i class="bi bi-check-circle-fill fs-1"></i>
                 </div>
 
-                <h2 class="fw-bold text-success">Order Confirmed!</h2>
+                <h2 class="fw-bold text-success">
+                    <?php echo (($order['order_type'] ?? 'Delivery') === 'Dine-In Pre-Booking') ? 'Hotel Dine-In Pre-Booking Confirmed!' : 'Order Confirmed!'; ?>
+                </h2>
                 <p class="text-muted mb-4">
                     Your Order ID is
                     <span class="badge bg-warning text-dark fs-6 px-3 py-2 ms-1"><?php echo htmlspecialchars($order['order_number']); ?></span>
                 </p>
+
+                <?php if (($order['order_type'] ?? 'Delivery') === 'Dine-In Pre-Booking'): ?>
+                    <div class="p-4 rounded-3 border border-warning text-start mb-4" style="background: rgba(212, 175, 55, 0.12);">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h6 class="fw-bold text-gold mb-0"><i class="bi bi-calendar2-check-fill me-2"></i> Hotel Dine-In Pre-Booking Pass</h6>
+                            <span class="badge bg-warning text-dark">DINE-IN</span>
+                        </div>
+                        <div class="row g-2 small">
+                            <div class="col-6"><strong>Visit Date:</strong> <?php echo htmlspecialchars($order['visit_date'] ?? ''); ?></div>
+                            <div class="col-6"><strong>Arrival Time:</strong> <?php echo htmlspecialchars($order['visit_time'] ?? ''); ?></div>
+                            <div class="col-6"><strong>Guests:</strong> <?php echo intval($order['guest_count'] ?? 1); ?> Persons</div>
+                            <div class="col-6"><strong>Seating:</strong> <?php echo htmlspecialchars($order['table_preference'] ?? 'Standard'); ?></div>
+                            <?php if (!empty($order['assigned_table'])): ?>
+                                <div class="col-12 text-success fw-bold"><strong>Assigned Table:</strong> <?php echo htmlspecialchars($order['assigned_table']); ?></div>
+                            <?php endif; ?>
+                            <div class="col-12 text-muted mt-1"><i class="bi bi-geo-alt-fill text-orange me-1"></i> <strong>Hotel Venue:</strong> <?php echo RESTAURANT_NAME; ?>, <?php echo RESTAURANT_ADDRESS; ?></div>
+                        </div>
+                    </div>
+                <?php endif; ?>
 
                 <div class="p-4 bg-light rounded-3 text-start mb-4 border">
                     <div class="d-flex justify-content-between mb-2">
@@ -53,7 +74,7 @@ require_once __DIR__ . '/../includes/header.php';
                         <span class="fw-bold"><?php echo htmlspecialchars($order['customer_name']); ?> (<?php echo htmlspecialchars($order['customer_phone']); ?>)</span>
                     </div>
                     <div class="d-flex justify-content-between mb-2">
-                        <span class="text-muted">Delivery Address:</span>
+                        <span class="text-muted"><?php echo (($order['order_type'] ?? 'Delivery') === 'Dine-In Pre-Booking') ? 'Hotel Venue / Info:' : 'Delivery Address:'; ?></span>
                         <span class="fw-semibold text-end" style="max-width: 60%;"><?php echo htmlspecialchars($order['delivery_address']); ?></span>
                     </div>
                     <div class="d-flex justify-content-between mb-2">

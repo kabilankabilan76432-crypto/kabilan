@@ -95,6 +95,12 @@ CREATE TABLE IF NOT EXISTS orders (
     customer_name VARCHAR(100) NOT NULL,
     customer_phone VARCHAR(20) NOT NULL,
     customer_email VARCHAR(100) NULL,
+    order_type VARCHAR(30) NOT NULL DEFAULT 'Delivery',
+    visit_date DATE NULL,
+    visit_time VARCHAR(30) NULL,
+    guest_count INT NOT NULL DEFAULT 1,
+    table_preference VARCHAR(60) NULL,
+    assigned_table VARCHAR(30) NULL,
     delivery_address TEXT NOT NULL,
     subtotal DECIMAL(10,2) NOT NULL DEFAULT 0.00,
     discount_amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
@@ -107,6 +113,8 @@ CREATE TABLE IF NOT EXISTS orders (
     payment_method VARCHAR(50) NOT NULL DEFAULT 'Cash on Delivery',
     payment_ref VARCHAR(100) NULL,
     notes TEXT NULL,
+    order_type VARCHAR(20) NOT NULL DEFAULT 'instant',
+    scheduled_for DATETIME NULL,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );

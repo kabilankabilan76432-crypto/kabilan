@@ -318,11 +318,17 @@ function ensureSchemaUpgrades($pdo, $driver = 'sqlite') {
             'rating'            => 'DECIMAL(3,1) DEFAULT 4.8'
         ],
         'orders' => [
-            'customer_email'  => 'VARCHAR(100) NULL',
-            'discount_amount' => 'DECIMAL(10,2) NOT NULL DEFAULT 0.00',
-            'coupon_code'     => 'VARCHAR(50) NULL',
-            'delivery_charge' => 'DECIMAL(10,2) NOT NULL DEFAULT 0.00',
-            'payment_ref'     => 'VARCHAR(100) NULL'
+            'customer_email'   => 'VARCHAR(100) NULL',
+            'order_type'       => "VARCHAR(30) NOT NULL DEFAULT 'Delivery'",
+            'visit_date'       => 'DATE NULL',
+            'visit_time'       => 'VARCHAR(30) NULL',
+            'guest_count'      => 'INT NOT NULL DEFAULT 1',
+            'table_preference' => 'VARCHAR(60) NULL',
+            'assigned_table'   => 'VARCHAR(30) NULL',
+            'discount_amount'  => 'DECIMAL(10,2) NOT NULL DEFAULT 0.00',
+            'coupon_code'      => 'VARCHAR(50) NULL',
+            'delivery_charge'  => 'DECIMAL(10,2) NOT NULL DEFAULT 0.00',
+            'payment_ref'      => 'VARCHAR(100) NULL'
         ],
         'payments' => [
             'gateway_order_id'  => 'VARCHAR(100) NULL',

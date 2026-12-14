@@ -21,7 +21,8 @@ class Order {
         $couponCode = null,
         $discountAmount = 0.00,
         $deliveryCharge = null,
-        $initialStatus = 'Order Placed'
+        $initialStatus = 'Order Placed',
+        $prebooking = []
     ) {
         $db = getDB();
 
@@ -34,6 +35,12 @@ class Order {
 
             $orderNumber = 'BT-' . date('Ymd') . '-' . str_pad(rand(100, 999), 3, '0', STR_PAD_LEFT) . strtoupper(substr(bin2hex(random_bytes(2)), 0, 2));
 
+            $orderType       = $prebooking['order_type'] ?? 'Delivery';
+            $visitDate       = $prebooking['visit_date'] ?? null;
+            $visitTime       = $prebooking['visit_time'] ?? null;
+            $guestCount      = max(1, intval($prebooking['guest_count'] ?? 1));
+            $tablePreference = $prebooking['table_preference'] ?? null;
+
             $subtotal = 0.0;
             foreach ($items as $it) {
                 $subtotal += floatval($it['unit_price']) * intval($it['quantity']);
@@ -41,17 +48,22 @@ class Order {
             $discount = min((float)$discountAmount, $subtotal);
             $taxable = max(0, $subtotal - $discount);
             $taxAmount = round($taxable * 0.05, 2);
-            $delivery = ($deliveryCharge !== null) ? (float)$deliveryCharge : calculateDeliveryCharge($subtotal);
+            $delivery = ($deliveryCharge !== null) ? (float)$deliveryCharge : calculateDeliveryCharge($subtotal, $orderType);
+            if ($orderType === 'Dine-In Pre-Booking') {
+                $delivery = 0.00;
+            }
             $totalAmount = round($taxable + $taxAmount + $delivery, 2);
 
             $stmt = $db->prepare("
                 INSERT INTO orders (
                     order_number, customer_id, customer_name, customer_phone, customer_email,
+                    order_type, visit_date, visit_time, guest_count, table_preference,
                     delivery_address, subtotal, discount_amount, coupon_code, tax_amount,
                     delivery_charge, total_amount, order_status, payment_status, payment_method, notes
                 )
                 VALUES (
                     :ord_no, :cid, :cname, :cphone, :cemail,
+                    :otype, :vdate, :vtime, :gcount, :tpref,
                     :addr, :subtotal, :discount, :coupon, :tax,
                     :delivery, :total, :ostatus, 'Pending', :pmethod, :notes
                 )
@@ -62,6 +74,11 @@ class Order {
                 ':cname'    => $customerName,
                 ':cphone'   => $customerPhone,
                 ':cemail'   => $customerEmail,
+                ':otype'    => $orderType,
+                ':vdate'    => $visitDate ?: null,
+                ':vtime'    => $visitTime ?: null,
+                ':gcount'   => $guestCount,
+                ':tpref'    => $tablePreference ?: null,
                 ':addr'     => $address,
                 ':subtotal' => $subtotal,
                 ':discount' => $discount,
@@ -235,7 +252,7 @@ class Order {
         return true;
     }
 
-    public static function updateStatus($orderId, $newStatus, $paymentStatus = null, $staffNote = '') {
+    public static function updateStatus($orderId, $newStatus, $paymentStatus = null, $staffNote = '', $assignedTable = null) {
         $db = getDB();
         $order = self::findById($orderId);
         if (!$order) return false;
@@ -244,6 +261,7 @@ class Order {
         $previousPayStatus = $order['payment_status'] ?? 'Pending';
         $newStatus = normalizeOrderStatus($newStatus);
         $staffNote = trim((string)$staffNote);
+        $assignedTable = ($assignedTable !== null) ? trim((string)$assignedTable) : null;
         $now = date('Y-m-d H:i:s');
 
         $sql = "UPDATE orders SET order_status = :status, updated_at = :now";
@@ -254,13 +272,18 @@ class Order {
             $params[':pstatus'] = $paymentStatus;
         }
 
+        if ($assignedTable !== null && $assignedTable !== '') {
+            $sql .= ", assigned_table = :atable";
+            $params[':atable'] = $assignedTable;
+        }
+
         $sql .= " WHERE id = :id";
         $stmt = $db->prepare($sql);
         $updated = $stmt->execute($params);
 
         if ($updated) {
             // Automatic inventory deduction when kitchen begins preparing food
-            if (in_array($newStatus, ['Preparing Food', 'Out for Delivery', 'Delivered'], true)
+            if (in_array($newStatus, ['Preparing Food', 'Table Ready', 'Out for Delivery', 'Delivered', 'Served'], true)
                 && in_array($previousStatus, ['Order Placed', 'Order Accepted'], true)) {
                 Inventory::deductStockForOrder($orderId, $order['order_number']);
             }
@@ -299,8 +322,9 @@ class Order {
                 Notification::sendReceiptToMobile($freshOrder);
             }
 
-            if ($newStatus !== $previousStatus || $staffNote !== '') {
-                $customMsg = ($staffNote !== '') ? "Order {$order['order_number']} ({$newStatus}): {$staffNote}" : null;
+            if ($newStatus !== $previousStatus || $staffNote !== '' || ($assignedTable !== null && $assignedTable !== '')) {
+                $tableTxt = ($assignedTable !== null && $assignedTable !== '') ? " [Assigned Table: {$assignedTable}]" : '';
+                $customMsg = ($staffNote !== '') ? "Order {$order['order_number']} ({$newStatus}){$tableTxt}: {$staffNote}" : null;
                 Notification::notifyOrderEvent($freshOrder, $newStatus, $customMsg);
             }
 
@@ -364,7 +388,7 @@ class Order {
         return $stmt->fetch();
     }
 
-    public static function getAllOrders($statusFilter = 'all', $search = '', $dateFrom = null, $dateTo = null) {
+    public static function getAllOrders($statusFilter = 'all', $search = '', $dateFrom = null, $dateTo = null, $typeFilter = 'all') {
         $db = getDB();
         $sql = "SELECT * FROM orders WHERE 1=1";
         $params = [];
@@ -372,6 +396,11 @@ class Order {
         if ($statusFilter && $statusFilter !== 'all') {
             $sql .= " AND order_status = :status";
             $params[':status'] = $statusFilter;
+        }
+
+        if ($typeFilter && $typeFilter !== 'all') {
+            $sql .= " AND order_type = :otype";
+            $params[':otype'] = $typeFilter;
         }
 
         if (!empty($search)) {
@@ -413,11 +442,14 @@ class Order {
         $stmt->execute([':today' => $today]);
         $stats['today_orders'] = $stmt->fetchColumn();
 
-        $stmt = $db->query("SELECT COUNT(*) FROM orders WHERE order_status IN ('Order Placed', 'Order Accepted', 'Preparing Food', 'Out for Delivery', 'Received', 'Preparing', 'Ready')");
+        $stmt = $db->query("SELECT COUNT(*) FROM orders WHERE order_status IN ('Order Placed', 'Order Accepted', 'Preparing Food', 'Table Ready', 'Out for Delivery', 'Received', 'Preparing', 'Ready')");
         $stats['pending_orders'] = $stmt->fetchColumn();
 
-        $stmt = $db->query("SELECT COUNT(*) FROM orders WHERE order_status = 'Delivered'");
+        $stmt = $db->query("SELECT COUNT(*) FROM orders WHERE order_status IN ('Delivered', 'Served')");
         $stats['completed_orders'] = $stmt->fetchColumn();
+
+        $stmt = $db->query("SELECT COUNT(*) FROM orders WHERE order_type = 'Dine-In Pre-Booking' AND order_status != 'Awaiting Payment'");
+        $stats['prebooking_orders'] = $stmt->fetchColumn();
 
         $stmt = $db->query("SELECT COUNT(*) FROM orders WHERE order_status IN ('Cancelled', 'Rejected')");
         $stats['cancelled_orders'] = $stmt->fetchColumn();

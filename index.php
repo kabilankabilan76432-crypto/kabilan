@@ -71,7 +71,10 @@ require_once __DIR__ . '/includes/header.php';
                     <a href="customer/menu.php" class="btn btn-primary-custom btn-lg px-4 py-3">
                         <i class="bi bi-bag-heart-fill me-2"></i> Order Now
                     </a>
-                    <a href="#todays-special" class="btn btn-gold btn-lg px-4 py-3">
+                    <a href="customer/menu.php?mode=prebook" class="btn btn-gold btn-lg px-4 py-3">
+                        <i class="bi bi-calendar2-check-fill me-2"></i> Pre-Book Hotel Dine-In
+                    </a>
+                    <a href="#todays-special" class="btn btn-outline-warning btn-lg px-4 py-3">
                         <i class="bi bi-fire me-2"></i> Today's Special
                     </a>
                     <a href="customer/track.php" class="btn btn-outline-light btn-lg px-4 py-3">
@@ -417,9 +420,14 @@ require_once __DIR__ . '/includes/header.php';
                         </div>
                     </div>
                 </div>
-                <a href="customer/menu.php" class="btn btn-primary-custom btn-lg px-4 fw-bold">
-                    <i class="bi bi-bag-check-fill me-2"></i> Order Now
-                </a>
+                <div class="d-flex flex-wrap gap-3">
+                    <a href="customer/menu.php" class="btn btn-primary-custom btn-lg px-4 fw-bold">
+                        <i class="bi bi-bag-check-fill me-2"></i> Order Delivery
+                    </a>
+                    <a href="customer/menu.php?mode=prebook" class="btn btn-gold btn-lg px-4 fw-bold">
+                        <i class="bi bi-calendar2-check-fill me-2"></i> Pre-Book Dine-In Table
+                    </a>
+                </div>
             </div>
             <div class="col-lg-6 text-center">
                 <img src="assets/images/ambience-dining.svg" alt="Royal Biryani Palace Dining Ambience" class="img-fluid rounded-4 shadow-lg border border-warning border-opacity-50">

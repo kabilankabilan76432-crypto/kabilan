@@ -46,9 +46,12 @@ function formatCurrency($amount) {
 }
 
 /**
- * Calculate Delivery Charge based on subtotal
+ * Calculate Delivery Charge based on subtotal and order type
  */
-function calculateDeliveryCharge($subtotal) {
+function calculateDeliveryCharge($subtotal, $orderType = 'Delivery') {
+    if ($orderType === 'Dine-In Pre-Booking') {
+        return 0.00;
+    }
     $sub = (float)$subtotal;
     if ($sub <= 0) {
         return 0.00;
@@ -77,6 +80,43 @@ function resolveMenuImage($imageUrl) {
 function formatDateTime($datetime) {
     if (empty($datetime)) return 'N/A';
     return date('d M Y, h:i A', strtotime($datetime));
+}
+
+/**
+ * Determine whether an order is a Prebook (scheduled) order
+ */
+function isPrebookOrder($order) {
+    if (!is_array($order)) return false;
+    return (($order['order_type'] ?? 'instant') === 'prebook') && !empty($order['scheduled_for']);
+}
+
+/**
+ * Available 30-minute prebook delivery time slots (10:00 AM to 10:30 PM)
+ */
+function getPrebookTimeSlots() {
+    $slots = [];
+    for ($hour = 10; $hour <= 22; $hour++) {
+        foreach (['00', '30'] as $min) {
+            if ($hour === 22 && $min === '30') {
+                // Keep 10:30 PM as last slot
+            }
+            $val = sprintf('%02d:%s', $hour, $min);
+            $ts = strtotime("2026-01-01 {$val}:00");
+            $slots[$val] = date('h:i A', $ts);
+        }
+    }
+    return $slots;
+}
+
+/**
+ * Render badge for Prebook vs Instant order
+ */
+function getOrderTypeBadge($order) {
+    if (isPrebookOrder($order)) {
+        $slot = formatDateTime($order['scheduled_for']);
+        return '<span class="badge bg-info text-dark"><i class="bi bi-calendar2-check-fill me-1"></i> Prebook: ' . htmlspecialchars($slot) . '</span>';
+    }
+    return '<span class="badge bg-dark-subtle text-light border border-secondary"><i class="bi bi-lightning-fill text-warning me-1"></i> Instant</span>';
 }
 
 /**
@@ -114,8 +154,12 @@ function getOrderStatusBadge($status) {
             return '<span class="badge bg-warning text-dark"><i class="bi bi-fire me-1"></i> Preparing Food</span>';
         case 'Out for Delivery':
             return '<span class="badge bg-primary"><i class="bi bi-truck me-1"></i> Out for Delivery</span>';
+        case 'Table Ready':
+            return '<span class="badge bg-primary"><i class="bi bi-cup-hot-fill me-1"></i> Table Ready</span>';
         case 'Delivered':
             return '<span class="badge bg-success"><i class="bi bi-check-circle-fill me-1"></i> Delivered</span>';
+        case 'Served':
+            return '<span class="badge bg-success"><i class="bi bi-check2-all me-1"></i> Dine-In Served</span>';
         case 'Rejected':
             return '<span class="badge bg-danger"><i class="bi bi-x-octagon-fill me-1"></i> Rejected</span>';
         case 'Cancelled':
@@ -180,8 +224,18 @@ function buildShareReceiptText($order, $baseUrl = '') {
     $lines = [];
     $lines[] = "*" . RESTAURANT_NAME . " - PAID RECEIPT*";
     $lines[] = "Order ID: " . ($order['order_number'] ?? '');
+    if (($order['order_type'] ?? 'Delivery') === 'Dine-In Pre-Booking') {
+        $lines[] = "Type: Hotel Dine-In Pre-Booking";
+        $lines[] = "Arrival: " . ($order['visit_date'] ?? '') . " at " . ($order['visit_time'] ?? '') . " (" . intval($order['guest_count'] ?? 1) . " Guests)";
+        if (!empty($order['assigned_table'])) {
+            $lines[] = "Assigned Table: " . $order['assigned_table'];
+        }
+    }
     $lines[] = "Customer: " . ($order['customer_name'] ?? '') . " (" . ($order['customer_phone'] ?? '') . ")";
     $lines[] = "Date: " . formatDateTime($order['created_at'] ?? date('Y-m-d H:i:s'));
+    if (isPrebookOrder($order)) {
+        $lines[] = "Order Type: PREBOOK (Scheduled for " . formatDateTime($order['scheduled_for']) . ")";
+    }
     $lines[] = "--------------------------------";
     if (!empty($order['items'])) {
         foreach ($order['items'] as $it) {

@@ -11,7 +11,7 @@ class Report {
             SELECT 
                 DATE(created_at) as sales_date,
                 COUNT(id) as total_orders,
-                SUM(CASE WHEN order_status = 'Delivered' THEN 1 ELSE 0 END) as completed_orders,
+                SUM(CASE WHEN order_status IN ('Delivered', 'Served') THEN 1 ELSE 0 END) as completed_orders,
                 SUM(CASE WHEN order_status IN ('Cancelled', 'Rejected') THEN 1 ELSE 0 END) as cancelled_orders,
                 COALESCE(SUM(CASE WHEN order_status NOT IN ('Cancelled', 'Rejected', 'Awaiting Payment') THEN total_amount ELSE 0 END), 0) as total_revenue,
                 COALESCE(AVG(CASE WHEN order_status NOT IN ('Cancelled', 'Rejected', 'Awaiting Payment') THEN total_amount ELSE NULL END), 0) as avg_order_value

@@ -12,13 +12,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
 
     if ($action === 'update_order_status') {
-        $orderId   = intval($_POST['order_id'] ?? 0);
-        $newStatus = trim($_POST['new_status'] ?? '');
-        $pStatus   = trim($_POST['payment_status'] ?? '');
-        $staffNote = trim($_POST['staff_note'] ?? '');
+        $orderId       = intval($_POST['order_id'] ?? 0);
+        $newStatus     = trim($_POST['new_status'] ?? '');
+        $pStatus       = trim($_POST['payment_status'] ?? '');
+        $staffNote     = trim($_POST['staff_note'] ?? '');
+        $assignedTable = trim($_POST['assigned_table'] ?? '');
 
         if ($orderId > 0 && !empty($newStatus)) {
-            Order::updateStatus($orderId, $newStatus, $pStatus ?: null, $staffNote);
+            Order::updateStatus($orderId, $newStatus, $pStatus ?: null, $staffNote, $assignedTable !== '' ? $assignedTable : null);
             setFlash('success', "Order status updated to {$newStatus} and customer notified.");
         }
     }
@@ -44,11 +45,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $statusFilter = $_GET['status'] ?? 'all';
+$typeFilter   = $_GET['order_type'] ?? 'all';
 $searchQuery  = $_GET['search'] ?? '';
 $dateFrom     = $_GET['date_from'] ?? null;
 $dateTo       = $_GET['date_to'] ?? null;
 
-$orders = Order::getAllOrders($statusFilter, $searchQuery, $dateFrom, $dateTo);
+$orders = Order::getAllOrders($statusFilter, $searchQuery, $dateFrom, $dateTo, $typeFilter);
 
 require_once __DIR__ . '/../includes/header.php';
 ?>
@@ -70,11 +72,19 @@ require_once __DIR__ . '/../includes/header.php';
             <!-- Filters Bar -->
             <form method="GET" action="orders.php" class="card custom-card p-3 mb-4 shadow-sm">
                 <div class="row g-3 align-items-end">
-                    <div class="col-md-3">
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold">Booking Type</label>
+                        <select name="order_type" class="form-select form-select-sm">
+                            <option value="all" <?php echo $typeFilter === 'all' ? 'selected' : ''; ?>>All Types</option>
+                            <option value="Delivery" <?php echo $typeFilter === 'Delivery' ? 'selected' : ''; ?>>Delivery</option>
+                            <option value="Dine-In Pre-Booking" <?php echo $typeFilter === 'Dine-In Pre-Booking' ? 'selected' : ''; ?>>Dine-In Pre-Booking</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
                         <label class="form-label small fw-semibold">Order Status</label>
                         <select name="status" class="form-select form-select-sm">
                             <option value="all" <?php echo $statusFilter === 'all' ? 'selected' : ''; ?>>All Statuses</option>
-                            <?php foreach (['Order Placed', 'Order Accepted', 'Preparing Food', 'Out for Delivery', 'Delivered', 'Rejected', 'Cancelled', 'Awaiting Payment'] as $st): ?>
+                            <?php foreach (['Order Placed', 'Order Accepted', 'Preparing Food', 'Table Ready', 'Out for Delivery', 'Delivered', 'Served', 'Rejected', 'Cancelled', 'Awaiting Payment'] as $st): ?>
                                 <option value="<?php echo $st; ?>" <?php echo $statusFilter === $st ? 'selected' : ''; ?>><?php echo $st; ?></option>
                             <?php endforeach; ?>
                         </select>
@@ -119,8 +129,19 @@ require_once __DIR__ . '/../includes/header.php';
                                 ?>
                                     <tr>
                                         <td class="ps-4">
-                                            <div class="fw-bold text-orange"><?php echo htmlspecialchars($ord['order_number']); ?></div>
+                                            <div class="fw-bold text-orange">
+                                                <?php echo htmlspecialchars($ord['order_number']); ?>
+                                                <?php if (($ord['order_type'] ?? 'Delivery') === 'Dine-In Pre-Booking'): ?>
+                                                    <span class="badge bg-warning text-dark ms-1">DINE-IN PRE-BOOK</span>
+                                                <?php endif; ?>
+                                            </div>
                                             <small class="text-muted d-block"><?php echo formatDateTime($ord['created_at']); ?></small>
+                                            <?php if (($ord['order_type'] ?? 'Delivery') === 'Dine-In Pre-Booking'): ?>
+                                                <small class="text-gold d-block">
+                                                    <i class="bi bi-calendar2-check me-1"></i><?php echo htmlspecialchars($ord['visit_date'] ?? ''); ?> @ <?php echo htmlspecialchars($ord['visit_time'] ?? ''); ?> (<?php echo intval($ord['guest_count'] ?? 1); ?> Guests, <?php echo htmlspecialchars($ord['table_preference'] ?? ''); ?>)
+                                                    <?php if (!empty($ord['assigned_table'])): ?> &bull; <strong><?php echo htmlspecialchars($ord['assigned_table']); ?></strong><?php endif; ?>
+                                                </small>
+                                            <?php endif; ?>
                                             <small class="text-muted">
                                                 <?php
                                                 $itemLabels = array_map(function ($it) {
@@ -169,10 +190,14 @@ require_once __DIR__ . '/../includes/header.php';
                                                 <input type="hidden" name="action" value="update_order_status">
                                                 <input type="hidden" name="order_id" value="<?php echo $ord['id']; ?>">
 
+                                                <?php if (($ord['order_type'] ?? 'Delivery') === 'Dine-In Pre-Booking'): ?>
+                                                    <input type="text" name="assigned_table" class="form-control form-control-sm" style="width: 90px;" placeholder="Table #" value="<?php echo htmlspecialchars($ord['assigned_table'] ?? ''); ?>">
+                                                <?php endif; ?>
+
                                                 <input type="text" name="staff_note" class="form-control form-control-sm" style="width: 135px;" placeholder="Update note...">
 
                                                 <select name="new_status" class="form-select form-select-sm" style="width: 150px;">
-                                                    <?php foreach (['Order Placed', 'Order Accepted', 'Preparing Food', 'Out for Delivery', 'Delivered', 'Rejected', 'Cancelled'] as $st): ?>
+                                                    <?php foreach (['Order Placed', 'Order Accepted', 'Preparing Food', 'Table Ready', 'Out for Delivery', 'Delivered', 'Served', 'Rejected', 'Cancelled'] as $st): ?>
                                                         <option value="<?php echo $st; ?>" <?php echo $normStatus === $st ? 'selected' : ''; ?>><?php echo $st; ?></option>
                                                     <?php endforeach; ?>
                                                 </select>

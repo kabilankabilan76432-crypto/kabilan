@@ -113,12 +113,19 @@ class Notification {
         $phone      = $order['customer_phone'] ?? '';
         $email      = $order['customer_email'] ?? '';
         $amount     = number_format((float)($order['total_amount'] ?? 0), 2);
+        $isPrebook  = (($order['order_type'] ?? 'Delivery') === 'Dine-In Pre-Booking');
+        $visitInfo  = $isPrebook ? (" for " . ($order['visit_date'] ?? '') . " at " . ($order['visit_time'] ?? '') . " (" . intval($order['guest_count'] ?? 1) . " guests)") : '';
+        $tableLabel = !empty($order['assigned_table']) ? (" Table: " . $order['assigned_table'] . ".") : '';
 
         $templates = [
             'Order Placed' => [
-                'title' => "Order Confirmed ({$orderNo})",
-                'msg'   => "Hi {$name}, your order {$orderNo} (₹{$amount}) has been placed successfully! We will notify you once the restaurant accepts it.",
-                'admin' => "New Order {$orderNo} placed by {$name} for ₹{$amount}."
+                'title' => $isPrebook ? "Dine-In Pre-Booking Confirmed ({$orderNo})" : "Order Confirmed ({$orderNo})",
+                'msg'   => $isPrebook
+                    ? "Hi {$name}, your Hotel Dine-In Pre-Booking {$orderNo} (₹{$amount}) is confirmed{$visitInfo}! Your Biryani will be freshly prepared for your arrival."
+                    : "Hi {$name}, your order {$orderNo} (₹{$amount}) has been placed successfully! We will notify you once the restaurant accepts it.",
+                'admin' => $isPrebook
+                    ? "New Hotel Dine-In Pre-Booking {$orderNo} by {$name}{$visitInfo} (₹{$amount})."
+                    : "New Order {$orderNo} placed by {$name} for ₹{$amount}."
             ],
             'Payment Success' => [
                 'title' => "Payment Received ({$orderNo})",
@@ -126,12 +133,18 @@ class Notification {
                 'admin' => "UPI Payment of ₹{$amount} verified for Order {$orderNo}."
             ],
             'Order Accepted' => [
-                'title' => "Order Accepted ({$orderNo})",
-                'msg'   => "Great news {$name}! Royal Biryani Palace has accepted your order {$orderNo}. Kitchen prep starts shortly.",
+                'title' => $isPrebook ? "Pre-Booking Accepted ({$orderNo})" : "Order Accepted ({$orderNo})",
+                'msg'   => $isPrebook
+                    ? "Great news {$name}! Your Dine-In Pre-Booking {$orderNo} is accepted{$visitInfo}.{$tableLabel}"
+                    : "Great news {$name}! Royal Biryani Palace has accepted your order {$orderNo}. Kitchen prep starts shortly.",
             ],
             'Preparing Food' => [
                 'title' => "Preparing Your Biryani ({$orderNo})",
                 'msg'   => "Our master chefs are now slow-cooking your fresh Dum Biryani for order {$orderNo}.",
+            ],
+            'Table Ready' => [
+                'title' => "Table & Hot Biryani Ready ({$orderNo})",
+                'msg'   => "Welcome {$name}! Your table{$tableLabel} and steaming Dum Biryani for pre-booking {$orderNo} are ready at Royal Biryani Palace!",
             ],
             'Out for Delivery' => [
                 'title' => "Out for Delivery ({$orderNo})",
@@ -140,6 +153,10 @@ class Notification {
             'Delivered' => [
                 'title' => "Order Delivered ({$orderNo})",
                 'msg'   => "Order {$orderNo} has been delivered. Enjoy your Royal Biryani! Don't forget to leave a review.",
+            ],
+            'Served' => [
+                'title' => "Dine-In Served ({$orderNo})",
+                'msg'   => "Thank you for dining with us at Royal Biryani Palace for pre-booking {$orderNo}! We hope you loved the meal.",
             ],
             'Rejected' => [
                 'title' => "Order Rejected ({$orderNo})",

@@ -76,6 +76,9 @@ $metaDesc = $metaDescription ?? 'Order authentic slow-cooked Hyderabadi Chicken,
                     <a class="nav-link" href="<?php echo $appUrl; ?>/customer/menu.php"><i class="bi bi-journal-text me-1"></i> Menu</a>
                 </li>
                 <li class="nav-item">
+                    <a class="nav-link text-gold" href="<?php echo $appUrl; ?>/customer/menu.php?mode=prebook"><i class="bi bi-calendar2-check me-1"></i> Pre-Book Dine-In</a>
+                </li>
+                <li class="nav-item">
                     <a class="nav-link" href="<?php echo $appUrl; ?>/customer/track.php"><i class="bi bi-geo-alt me-1"></i> Track Order</a>
                 </li>
                 <li class="nav-item">

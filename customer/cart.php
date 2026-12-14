@@ -118,7 +118,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_GET['action'])) {
         header('Location: cart.php');
         exit;
     }
+
+    if ($formAction === 'set_order_type') {
+        $chosenType = ($_POST['order_type'] ?? '') === 'Dine-In Pre-Booking' ? 'Dine-In Pre-Booking' : 'Delivery';
+        $_SESSION['order_type'] = $chosenType;
+        setFlash('info', $chosenType === 'Dine-In Pre-Booking'
+            ? 'Switched to Hotel Dine-In Pre-Booking (₹0 delivery fee)!'
+            : 'Switched to Home Delivery.');
+        header('Location: cart.php');
+        exit;
+    }
 }
+
+$orderType = $_SESSION['order_type'] ?? 'Delivery';
 
 $pageTitle = 'Shopping Cart - Royal Biryani Palace';
 require_once __DIR__ . '/../includes/header.php';
@@ -145,10 +157,10 @@ if (!empty($appliedCoupon) && $subtotal > 0) {
 
 $taxableSubtotal = max(0, $subtotal - $discountAmount);
 $tax = round($taxableSubtotal * 0.05, 2);
-$deliveryCharge = calculateDeliveryCharge($subtotal);
+$deliveryCharge = calculateDeliveryCharge($subtotal, $orderType);
 $total = round($taxableSubtotal + $tax + $deliveryCharge, 2);
 $availableOffers = Offer::getAllOffers(true);
-$amountForFreeDelivery = max(0, FREE_DELIVERY_THRESHOLD - $subtotal);
+$amountForFreeDelivery = ($orderType === 'Dine-In Pre-Booking') ? 0 : max(0, FREE_DELIVERY_THRESHOLD - $subtotal);
 ?>
 
 <div class="container py-4">
@@ -168,7 +180,12 @@ $amountForFreeDelivery = max(0, FREE_DELIVERY_THRESHOLD - $subtotal);
     <?php if (!empty($cart)): ?>
         <div class="row g-4">
             <div class="col-lg-8">
-                <?php if ($amountForFreeDelivery > 0): ?>
+                <?php if ($orderType === 'Dine-In Pre-Booking'): ?>
+                    <div class="alert alert-info border-warning mb-3" style="background: rgba(212, 175, 55, 0.14); color: #FAF2E6;">
+                        <i class="bi bi-calendar2-check-fill text-gold me-2"></i>
+                        <strong>Hotel Dine-In Pre-Booking:</strong> ₹0 Delivery Fee! Choose your arrival date, time &amp; table on the next step.
+                    </div>
+                <?php elseif ($amountForFreeDelivery > 0): ?>
                     <div class="alert alert-warning border-warning d-flex align-items-center justify-content-between mb-3">
                         <span><i class="bi bi-truck me-2"></i>Add <strong><?php echo formatCurrency($amountForFreeDelivery); ?></strong> more to unlock <strong>FREE Delivery</strong>!</span>
                         <a href="menu.php" class="btn btn-sm btn-outline-dark fw-bold">Add Items</a>
@@ -224,6 +241,24 @@ $amountForFreeDelivery = max(0, FREE_DELIVERY_THRESHOLD - $subtotal);
             </div>
 
             <div class="col-lg-4">
+                <!-- Order Mode Selector: Delivery vs Hotel Dine-In Pre-Booking -->
+                <div class="card custom-card shadow-sm mb-3">
+                    <div class="card-header bg-brown-dark text-white p-3 fw-bold">
+                        <i class="bi bi-calendar2-check text-gold me-2"></i> Order Mode
+                    </div>
+                    <div class="card-body p-3">
+                        <form method="POST" action="cart.php" class="d-grid gap-2">
+                            <input type="hidden" name="form_action" value="set_order_type">
+                            <button type="submit" name="order_type" value="Delivery" class="btn btn-sm <?php echo $orderType === 'Delivery' ? 'btn-primary-custom' : 'btn-outline-secondary'; ?> text-start">
+                                <i class="bi bi-truck me-2"></i> Home Delivery (₹40, Free ₹599+)
+                            </button>
+                            <button type="submit" name="order_type" value="Dine-In Pre-Booking" class="btn btn-sm <?php echo $orderType === 'Dine-In Pre-Booking' ? 'btn-gold' : 'btn-outline-warning'; ?> text-start fw-bold">
+                                <i class="bi bi-cup-hot-fill me-2"></i> Pre-Book &amp; Dine at Hotel (₹0 Fee)
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
                 <!-- Coupon Box -->
                 <div class="card custom-card shadow-sm mb-3">
                     <div class="card-header bg-brown-dark text-white p-3 fw-bold">

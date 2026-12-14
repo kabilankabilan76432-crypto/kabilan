@@ -62,10 +62,16 @@ require_once __DIR__ . '/../includes/header.php';
 
     <?php if ($order):
         $status = normalizeOrderStatus($order['order_status']);
-        $steps = ['Order Placed', 'Order Accepted', 'Preparing Food', 'Out for Delivery', 'Delivered'];
+        $isPrebook = (($order['order_type'] ?? 'Delivery') === 'Dine-In Pre-Booking');
+        $steps = $isPrebook
+            ? ['Order Placed', 'Order Accepted', 'Preparing Food', 'Table Ready', 'Served']
+            : ['Order Placed', 'Order Accepted', 'Preparing Food', 'Out for Delivery', 'Delivered'];
         $currentIdx = array_search($status, $steps, true);
         if ($currentIdx === false) {
-            $currentIdx = -1;
+            // Map cross-mode final statuses safely
+            if ($isPrebook && $status === 'Out for Delivery') $currentIdx = 3;
+            elseif ($isPrebook && $status === 'Delivered') $currentIdx = 4;
+            else $currentIdx = -1;
         }
         $isPaid = ($order['payment_status'] === 'Paid');
         $receiptText = buildShareReceiptText($order, $baseUrl);
@@ -81,7 +87,10 @@ require_once __DIR__ . '/../includes/header.php';
              data-updated-at="<?php echo htmlspecialchars($order['updated_at'] ?? ''); ?>">
             <div class="card-header bg-brand-black text-white p-4 d-flex flex-column flex-md-row justify-content-between align-items-md-center">
                 <div>
-                    <span class="text-white-50 small d-block">Order Reference ID</span>
+                    <span class="text-white-50 small d-block">
+                        <?php echo $isPrebook ? '<span class="badge bg-warning text-dark me-1">DINE-IN PRE-BOOKING</span>' : ''; ?>
+                        Order Reference ID
+                    </span>
                     <h4 class="fw-bold text-gold mb-0"><?php echo htmlspecialchars($order['order_number']); ?></h4>
                     <small class="text-white-50">Last Staff Update: <span id="lastUpdatedText"><?php echo formatDateTime($order['updated_at'] ?? $order['created_at']); ?></span></small>
                 </div>
@@ -109,7 +118,13 @@ require_once __DIR__ . '/../includes/header.php';
                     <!-- 5-Stage Progress Timeline -->
                     <div class="timeline-steps">
                         <?php
-                        $stepMeta = [
+                        $stepMeta = $isPrebook ? [
+                            ['Order Placed',   'bi-receipt',             'Pre-booking received'],
+                            ['Order Accepted', 'bi-hand-thumbs-up-fill', 'Table & order confirmed'],
+                            ['Preparing Food', 'bi-fire',                'Cooking fresh for arrival'],
+                            ['Table Ready',    'bi-cup-hot-fill',        'Hot Biryani & table ready!'],
+                            ['Served',         'bi-house-heart-fill',    'Enjoy dining at our hotel!'],
+                        ] : [
                             ['Order Placed',     'bi-receipt',             'Received by restaurant'],
                             ['Order Accepted',   'bi-hand-thumbs-up-fill', 'Accepted by staff'],
                             ['Preparing Food',   'bi-fire',                'Dum cooking in kitchen'],
@@ -134,6 +149,24 @@ require_once __DIR__ . '/../includes/header.php';
                         <?php endforeach; ?>
                     </div>
                     <p class="text-center text-muted small mb-0"><i class="bi bi-arrow-repeat me-1"></i> Live tracking auto-refreshes every 5 seconds when staff updates your order</p>
+                <?php endif; ?>
+
+                <?php if ($isPrebook): ?>
+                    <div class="mt-4 p-3 rounded-3 border border-warning" style="background: rgba(212, 175, 55, 0.12);">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
+                            <h6 class="fw-bold text-gold mb-0"><i class="bi bi-calendar2-check-fill me-2"></i> Your Hotel Dine-In Pre-Booking Pass</h6>
+                            <?php if (!empty($order['assigned_table'])): ?>
+                                <span class="badge bg-success fs-6">Assigned Table: <?php echo htmlspecialchars($order['assigned_table']); ?></span>
+                            <?php endif; ?>
+                        </div>
+                        <div class="row g-2 small">
+                            <div class="col-sm-3"><strong>Date:</strong> <?php echo htmlspecialchars($order['visit_date'] ?? ''); ?></div>
+                            <div class="col-sm-3"><strong>Time:</strong> <?php echo htmlspecialchars($order['visit_time'] ?? ''); ?></div>
+                            <div class="col-sm-3"><strong>Guests:</strong> <?php echo intval($order['guest_count'] ?? 1); ?></div>
+                            <div class="col-sm-3"><strong>Seating:</strong> <?php echo htmlspecialchars($order['table_preference'] ?? 'Standard'); ?></div>
+                            <div class="col-12 text-muted"><i class="bi bi-geo-alt-fill text-orange me-1"></i> <strong>Hotel Address:</strong> <?php echo RESTAURANT_NAME; ?>, <?php echo RESTAURANT_ADDRESS; ?></div>
+                        </div>
+                    </div>
                 <?php endif; ?>
 
                 <!-- Staff / Kitchen & Rider Update Feed -->
@@ -290,7 +323,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const currentPayStatus = card.dataset.payStatus;
     const currentUpdatedAt = card.dataset.updatedAt;
 
-    if (['Delivered', 'Cancelled', 'Rejected'].includes(currentStatus) && currentPayStatus === 'Paid') return;
+    if (['Delivered', 'Served', 'Cancelled', 'Rejected'].includes(currentStatus) && currentPayStatus === 'Paid') return;
 
     setInterval(() => {
         fetch('../api/orders.php?action=track&order=' + encodeURIComponent(orderNo))

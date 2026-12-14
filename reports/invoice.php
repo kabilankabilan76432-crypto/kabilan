@@ -55,6 +55,13 @@ if (!$order) {
         </div>
         <div class="col-6 text-end">
             <h6 class="fw-bold text-uppercase text-muted small">Order Meta:</h6>
+            <p class="mb-1"><strong>Type:</strong> <?php echo htmlspecialchars($order['order_type'] ?? 'Delivery'); ?></p>
+            <?php if (($order['order_type'] ?? 'Delivery') === 'Dine-In Pre-Booking'): ?>
+                <p class="mb-1"><strong>Visit Slot:</strong> <?php echo htmlspecialchars($order['visit_date'] ?? ''); ?> at <?php echo htmlspecialchars($order['visit_time'] ?? ''); ?> (<?php echo intval($order['guest_count'] ?? 1); ?> Guests)</p>
+                <?php if (!empty($order['assigned_table'])): ?>
+                    <p class="mb-1"><strong>Assigned Table:</strong> <?php echo htmlspecialchars($order['assigned_table']); ?></p>
+                <?php endif; ?>
+            <?php endif; ?>
             <p class="mb-1"><strong>Invoice Date:</strong> <?php echo formatDateTime($order['created_at']); ?></p>
             <p class="mb-1"><strong>Payment Mode:</strong> <?php echo htmlspecialchars($order['payment_method']); ?></p>
             <p class="mb-0"><strong>Status:</strong> <?php echo htmlspecialchars($order['order_status']); ?></p>

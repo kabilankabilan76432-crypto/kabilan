@@ -6,6 +6,12 @@ require_once __DIR__ . '/../config/auth.php';
 require_once __DIR__ . '/../config/helpers.php';
 require_once __DIR__ . '/../models/Menu.php';
 
+if (isset($_GET['mode'])) {
+    $_SESSION['order_type'] = ($_GET['mode'] === 'prebook') ? 'Dine-In Pre-Booking' : 'Delivery';
+}
+$orderType = $_SESSION['order_type'] ?? 'Delivery';
+$isPrebookMode = ($orderType === 'Dine-In Pre-Booking');
+
 $categoryFilter = $_GET['category'] ?? 'all';
 $searchQuery = trim($_GET['search'] ?? '');
 
@@ -49,6 +55,23 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
         </div>
     </div>
+
+    <?php if ($isPrebookMode): ?>
+        <div class="alert alert-info border-warning d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-4 shadow-sm" style="background: rgba(212, 175, 55, 0.14); color: #FAF2E6;">
+            <div>
+                <i class="bi bi-calendar2-check-fill text-gold me-2"></i>
+                <strong>Hotel Dine-In Pre-Booking Mode Active (₹0 Delivery Fee):</strong> Order your favourite Biryani online, choose your arrival time &amp; table at checkout, and come to the hotel to enjoy it piping hot!
+            </div>
+            <a href="menu.php?mode=delivery" class="btn btn-sm btn-outline-warning fw-bold flex-shrink-0">Switch to Home Delivery</a>
+        </div>
+    <?php else: ?>
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 p-3 rounded-3 mb-4 border" style="background: rgba(234, 88, 12, 0.08);">
+            <span class="small">
+                <i class="bi bi-cup-hot-fill text-gold me-2"></i> Want to skip waiting at the hotel? <strong>Pre-book your Biryani &amp; dine fresh at Royal Biryani Palace</strong> with ₹0 delivery charges!
+            </span>
+            <a href="menu.php?mode=prebook" class="btn btn-sm btn-gold fw-bold flex-shrink-0"><i class="bi bi-calendar2-check me-1"></i> Switch to Hotel Pre-Booking</a>
+        </div>
+    <?php endif; ?>
 
     <?php if (!isLoggedIn()): ?>
         <div class="alert alert-warning border-warning d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-4 shadow-sm">
